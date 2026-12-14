@@ -1,0 +1,6 @@
+node_modules/
+dist/
+blender/out/
+art-kit.zip
+*.log
+.DS_Store

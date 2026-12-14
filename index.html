@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>善恶簿</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="three"></div>
+    <div id="pillars"></div>
+    <div id="vignette"></div>
+    <div id="deskbg"></div>
+
+    <header id="hud">
+      <div class="hud-day" id="hud-day">第一日</div>
+      <div class="hud-stat" title="阴寿：归零即失败"><span>阴寿</span><b id="hud-life">60</b></div>
+      <div class="hud-stat" title="冥币：买法宝、发灵差薪资"><span>冥币</span><b id="hud-money">100</b></div>
+      <div class="hud-stat" title="百姓信仰"><span>信仰</span><b id="hud-faith">500</b></div>
+      <div class="hud-stat" title="一炷香燃尽即退堂"><span>香</span><b id="hud-time">6:00</b></div>
+      <div class="hud-stat"><span>候审</span><b id="hud-queue">0</b></div>
+      <div class="hud-spacer"></div>
+      <button class="btn ghost" id="btn-sound" title="切换声音（M）">声 · 全开</button>
+      <button class="btn ghost" id="btn-handbook">判官手册 <kbd>H</kbd></button>
+    </header>
+
+    <div id="edict" class="paper"></div>
+    <button id="look-btn" class="field-chip" data-key="soul.face">观其形貌</button>
+
+    <section id="desk"></section>
+
+    <aside id="side">
+      <div class="side-block">
+        <div class="side-title">审问 <small id="q-left"></small></div>
+        <div id="questions" class="q-row"></div>
+      </div>
+      <div class="side-block grow">
+        <div class="side-title">笔录</div>
+        <div id="transcript"></div>
+      </div>
+      <div class="side-block">
+        <div class="side-title">疑点 <small id="clue-count"></small></div>
+        <ul id="clues"></ul>
+      </div>
+      <div class="side-block">
+        <div class="side-title">法宝</div>
+        <div id="artifacts" class="q-row"></div>
+      </div>
+      <div class="side-actions">
+        <button class="btn" id="btn-compare">比对 <kbd>空格</kbd></button>
+        <button class="btn primary" id="btn-verdict">下判 <kbd>J</kbd></button>
+      </div>
+    </aside>
+
+    <div id="toast"></div>
+    <div id="modal" class="hidden"><div class="modal-card paper" id="modal-card"></div></div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

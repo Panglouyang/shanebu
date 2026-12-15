@@ -404,6 +404,13 @@ export class Hall {
     return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top, visible: this.soul.material.opacity > 0.5 };
   }
 
+  /** 亡魂脸的屏幕位置（比对连线用） */
+  soulHeadPos() {
+    const v = new THREE.Vector3(this.soul.position.x, this.soul.position.y + 0.93 * SOUL_SCALE, this.soul.position.z).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top };
+  }
+
   _anim(dur, fn) { return new Promise((res) => this.anims.push({ t: 0, dur, fn, res })); }
 
   _tick() {

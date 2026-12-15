@@ -1879,3 +1879,11 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
 /* 法宝阁：挂牌按格子排，窄屏也两列 */
 .shop-tags { display: grid; grid-template-columns: repeat(auto-fill, 112px); justify-content: center; align-content: start; gap: 22px 8px; }
 .codex-src b { white-space: nowrap; flex: none; }
+/* 比对连线：弯弧朱笔，带一层淡墨晕，两端是小圈印 */
+#cmp-layer { transition: opacity .5s; }
+#cmp-layer.out { opacity: 0; }
+#cmp-layer path { fill: none; stroke-linecap: round; }
+#cmp-layer .halo { stroke: #0d1210; stroke-width: 7; opacity: .35; }
+#cmp-layer .ink { stroke-width: 2.6; filter: drop-shadow(0 0 2px #e0622d66); }
+#cmp-layer line { display: none; }
+.cmp-tag { font-size: 13px; padding: 2px 10px; letter-spacing: 3px; }

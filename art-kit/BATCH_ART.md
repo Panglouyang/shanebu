@@ -1,6 +1,6 @@
-# 像素风素材 · 给 GPT 的提示词
+# 刻本风素材 · 给 GPT 的提示词
 
-游戏已经整体改成像素风：现有的图是用程序把原来的水墨图转成 15 色像素画，能用，但不如直接画出来的像素画有味道。下面按优先级列出值得重画的图。每张图的提示词都以「风格前缀」开头。
+游戏已经按参考图改成刻本 / 木版画风格：界面、字体、边框都已换好，3D 画面加了网点效果；现有的图是程序从原来的水墨图转的，能用，但不如直接画出来的刻本风有味道。下面按优先级列出值得重画的图。每张图的提示词都以「风格前缀」开头。
 
 做好后按文件名放进对应文件夹，打包发回即可。游戏会自动把图压到统一的 15 色，所以颜色略有出入没关系。
 
@@ -12,9 +12,13 @@
 
 ## 风格前缀（每条提示词前都加）
 
+画风已从像素风改为参考图那种「刻本 / 木版画」风格，请用这一段：
+
 ```text
-Style: detailed 16-bit pixel art in the vein of "Papers, Please", dithered shading, hard pixel edges, no anti-aliasing, no gradients, no blur. Strictly limited palette: near-black green, dark teal green, moss green, pale sage green, aged parchment beige, dark brown, with vermilion red and lantern orange only as sparse accents. Chinese underworld (Diyu) bureaucracy, Ming dynasty costume, grim, quiet, oppressive mood. Absolutely no text, no Chinese characters, no letters, no calligraphy anywhere; all signs, plaques, lanterns and papers are blank.
+Style: dark Chinese woodblock-print and copper-engraving illustration, fine crosshatching and halftone dot shading, heavy black linework, aged paper grain. Limited palette: near-black green, deep moss green, pale sage green, aged parchment beige, dark umber, with vermilion red and lantern orange only as accents. Chinese underworld (Diyu) bureaucracy, Ming dynasty costume, grim, quiet, oppressive mood. Absolutely no text, no Chinese characters, no letters, no calligraphy anywhere; all signs, plaques, lanterns and papers are blank.
 ```
+
+（「通用规则」里「不要柔光、不要渐变、不要抗锯齿」一条作废：刻本风要的是细密的排线和网点，不是硬像素。）
 
 ## 一、场景（最优先，改善最明显）
 

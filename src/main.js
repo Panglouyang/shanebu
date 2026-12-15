@@ -1,5 +1,6 @@
 import { Hall } from './scene.js';
 import { makeSoul, correctVerdict, compareFields, buildDocs } from './souls.js';
+import { newCodex, codexView, KINDS } from './codex.js';
 import { newStory, letterFor, STORY_SOULS, NIGHT_EVENTS, finaleOptions, STORY_ENDINGS } from './story.js';
 import { drawDocPortrait, loadSoulAssets } from './portrait.js';
 import { sound } from './audio.js';
@@ -40,6 +41,7 @@ function newGame() {
     items: {}, bribes: [], bribeCount: 0, consecutiveRelease: 0, debtDays: 0,
     totalJudged: 0, totalCorrect: 0, balanceSum: 0, balanceDays: 0,
     story: newStory(),
+    codex: newCodex(),
   };
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* 忽略 */ } }
@@ -92,7 +94,7 @@ function titleScreen() {
       <p class="title-help">操作：拖动文书 · 空格进入比对，点两处对不上的字段记为疑点 · J 下判 · H 判官手册</p>
     </div>`, (el) => {
     el.querySelector('#t-new').onclick = () => { sound.init(); sound.startAmbient(); G = newGame(); const q = new URLSearchParams(location.search).get('day'); if (q) { G.day = +q; G.money = 400; } if (QS.get('items')) G.items = Object.fromEntries(ARTIFACTS.map((a) => [a.id, a.consumable ? 3 : 1])); debugStory(); startDay(); };
-    const c = el.querySelector('#t-cont'); if (c) c.onclick = () => { sound.init(); sound.startAmbient(); G = saved; G.story = { ...newStory(), ...(G.story || {}) }; startDay(); };
+    const c = el.querySelector('#t-cont'); if (c) c.onclick = () => { sound.init(); sound.startAmbient(); G = saved; G.story = { ...newStory(), ...(G.story || {}) }; G.codex = { ...newCodex(), ...(G.codex || {}) }; startDay(); };
   }, 'title');
 }
 
@@ -104,6 +106,33 @@ function debugStory() {
     G.story[k] = v === undefined ? true : isNaN(+v) ? v === 'true' : +v;
   });
 }
+
+// ---------------- 志怪典藏馆：收录 ----------------
+function collect(book, id, rec = true) {
+  const cx = G.codex || (G.codex = newCodex());
+  const first = !cx[book][id];
+  if (book === 'kinds') { const old = cx.kinds[id]; cx.kinds[id] = { ...rec, n: (old?.n || 0) + 1 }; }
+  else if (first) cx[book][id] = rec;
+  if (first) toast(`志怪典藏馆新收录：${{ kinds: KINDS[id]?.name, souls: rec.name || '亡魂', items: rec.name || '法宝', npcs: rec.name || '人物' }[book]}`, 'good');
+}
+
+function openCodex(tab = '伪人', sel = null) {
+  if (isModalOpen() && !codexOpen && !codexReturn) return;
+  const wasRunning = D?.running;
+  if (D) D.running = false;
+  const v = codexView(G, tab, sel);
+  modal(v.html, (el) => {
+    v.mount(el, { artIcon, portrait });
+    el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => openCodex(b.dataset.tab));
+    el.querySelectorAll('.codex-thumb:not(.locked)').forEach((b) => b.onclick = () => openCodex(tab, b.dataset.id));
+    const close = document.createElement('div'); close.className = 'actions';
+    close.innerHTML = '<button class="btn primary">合上 <kbd>K</kbd></button>';
+    close.querySelector('button').onclick = () => { closeModal(); codexOpen = false; if (codexReturn) { const r = codexReturn; codexReturn = null; r(); return; } if (D && wasRunning) D.running = true; };
+    el.appendChild(close);
+  });
+  codexOpen = true;
+}
+let codexOpen = false;
 
 // ---------------- 一天 ----------------
 function soulsForDay(day) {
@@ -140,6 +169,7 @@ function startDay() {
   hud();
 
   const letter = letterFor(G, day);
+  if (letter && letter.includes('崔珏</span>')) collect('npcs', 'cui', { name: '崔珏' });
   const ruleHtml = daily
     ? `<p><b>阎王日规：</b>${daily.text}</p><p style="font-size:13px">诏书印信：<b style="color:#a8261b">${D.seal}</b></p>`
     : standingToday.length ? standingToday.map((r) => `<p><b>新增规程：</b>${r.text}</p>`).join('') : '';
@@ -200,6 +230,7 @@ async function nextSoul() {
   sound.play('whoosh');
   setTimeout(() => sound.play('paper'), 900);
   await hall.soulEnter();
+  setBubble(`${soul.kind === 'luosha' ? '' : '我……'}我叫${soul.regName}。`);
   S.busy = false;
 }
 
@@ -287,6 +318,16 @@ function renderSide() {
   });
 }
 
+// 亡魂说的话，在头边冒一个气泡（只放纯文字，取前 60 字）
+function setBubble(html) {
+  const b = $('#bubble');
+  if (!html) { b.classList.remove('on'); return; }
+  const t = document.createElement('div'); t.innerHTML = html;
+  const txt = t.textContent.replace(/〔[^〕]*〕/g, '').trim();
+  b.textContent = txt.length > 60 ? txt.slice(0, 58) + '……' : txt;
+  b.classList.add('on');
+}
+
 // 笔录逐字写出：按顺序排队，一行写完再写下一行；点笔录可立即写完
 const typeQ = [];
 let typing = null;
@@ -347,6 +388,7 @@ function ask(k) {
     else txt += ` <span class="field" data-key="${f.key}">〔${f.text}〕</span>`;
   });
   say('a', `亡魂：${txt}`);
+  setBubble(a.text);
   if (a.choices) offerChoices(a.choices);
   if (S.soul.bribe && !S.bribeOffered) offerBribe();
   renderSide(); hud();
@@ -364,6 +406,7 @@ function offerChoices(choices) {
     else if (c.label.startsWith('“')) say('q', `判官：${c.label}`);
     else say('sys', `你${c.label}。`);
     c.effect && c.effect(G);
+    if (G.story.truth) collect('npcs', 'shenmo', { name: '沈墨' });
     say('sys', c.reply);
     sound.play('chime'); save(); hud();
   });
@@ -473,6 +516,7 @@ function tryCompare(ka, kb) {
   const idx = fieldsIndex();
   const a = idx[ka], b = idx[kb];
   const r = compareFields(a, b);
+  drawLink(ka, kb, r.ok ? r.msg.replace(/！$/, '') : '相符', r.ok);
   const pair = [a.key, b.key].sort().join('|');
   if (r.ok && !S.clueKeys.has(pair)) {
     S.clueKeys.add(pair);
@@ -485,6 +529,29 @@ function tryCompare(ka, kb) {
   else toast(r.msg);
   renderSide();
   return r;
+}
+
+/** 在两处比对的字段之间拉一条朱线，中间挂一枚结论小匾，几秒后淡去 */
+function drawLink(ka, kb, text, bad) {
+  const pick = (k) => [...document.querySelectorAll(`[data-key="${k}"]`)].find((e) => e.offsetParent) || null;
+  const ea = pick(ka), eb = pick(kb);
+  const app = $('#app').getBoundingClientRect();
+  const c = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2 - app.left, r.top + r.height / 2 - app.top]; };
+  const layer = $('#cmp-layer');
+  layer.innerHTML = '';
+  document.querySelectorAll('.cmp-tag').forEach((t) => t.remove());
+  let mx = app.width / 2, my = app.height / 2;
+  if (ea && eb) {
+    const [x1, y1] = c(ea), [x2, y2] = c(eb);
+    layer.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-dasharray="${bad ? '0' : '6 6'}"/><circle cx="${x1}" cy="${y1}" r="5" fill="#a8331f"/><circle cx="${x2}" cy="${y2}" r="5" fill="#a8331f"/>`;
+    mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+  }
+  const tag = document.createElement('div');
+  tag.className = 'cmp-tag' + (bad ? '' : ' ok'); tag.textContent = text;
+  tag.style.left = mx + 'px'; tag.style.top = my + 'px';
+  $('#app').appendChild(tag);
+  clearTimeout(drawLink.t);
+  drawLink.t = setTimeout(() => { layer.innerHTML = ''; tag.remove(); }, 2800);
 }
 
 // ---------------- 观其形貌：把亡魂拉近细看，和冥籍画像并排 ----------------
@@ -585,8 +652,14 @@ async function judge(v) {
   soul.onJudge && soul.onJudge(G, v);
   if (soul.kind !== 'normal' && v !== '收押伪人') G.consecutiveRelease++;
   else if (soul.kind !== 'normal') G.consecutiveRelease = 0;
+  setBubble(null);
   sound.play('whoosh', { dark: v === '地狱道' || v === '收押伪人' });
   await hall.soulExit(v);
+  // 典藏馆
+  if (v === '收押伪人' && soul.kind !== 'normal') collect('kinds', soul.kind, { face: soul.face, regFace: soul.regFace, job: soul.job, seal: soul.sealCounty });
+  if (soul.story) collect('souls', soul.story, { face: soul.face, name: soul.name });
+  if (correct === '放行还阳' && v === '放行还阳') collect('souls', 'wugou', { face: soul.face, name: soul.name });
+  if (soul.tampered && v === '留府待审') collect('souls', 'tamper', { face: soul.face, name: soul.name });
   if (!ok) {
     sound.play('wrong');
     const n = D.results.filter((r) => !r.ok).length;
@@ -658,15 +731,41 @@ function endShift() {
   hud();
 
   const ending = checkEnding(false);
-  const fmt = (n) => (n ? `<span class="${n > 0 ? 'num-pos' : 'num-neg'}">${n > 0 ? '+' : ''}${n}</span>` : '');
+  // 账簿左页：本日审判；右页：阴寿、信仰、六道去向、开支
+  const sign = (n) => (n > 0 ? '+' : '') + n;
+  const sum = (k) => lines.reduce((t, l) => t + (l[k] > 0 ? l[k] : 0), 0);
+  const costs = lines.filter((l) => l.money < 0 || l.life < 0 || l.faith < 0);
+  const wrongN = R.filter((r) => !r.ok).length;
+  // 六道去向重心：0 天道 … 5 地狱道
+  const idx = (arr) => { const xs = arr.map((v) => PATHS.indexOf(v)).filter((i) => i >= 0); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+  const lean = idx(R.map((r) => r.verdict)), should = idx(R.map((r) => r.correct));
+  const mark = (i, hollow) => (i == null ? '' : `<b style="left:${((i + 0.5) / 6) * 100}%;${hollow ? 'background:transparent;box-shadow:0 0 0 2px var(--ink)' : ''}"></b>`);
+  const row = (ico, lbl, val, neg) => `<div class="ledger-row"><span class="ico">${ico}</span><span class="lbl">${lbl}</span><span class="val${neg ? ' neg' : ''}">${val}</span></div>`;
   modal(`
-    <h2>第${cn(G.day)}日 · 退堂</h2>
-    <p style="text-align:center">过堂 ${R.length} / ${D.souls.length} 名 · 准确 ${R.length ? Math.round(correct.length / R.length * 100) : 100}% · 六道平衡 ${Math.round(balance * 100)}%${released ? ` · <b style="color:#a8261b">放走伪人 ${released} 名</b>` : ''}</p>
-    <table><tr><th>事项</th><th>冥币</th><th>阴寿</th><th>信仰</th></tr>
-      ${lines.map((l) => `<tr><td>${l.label}</td><td>${fmt(l.money)}</td><td>${fmt(l.life)}</td><td>${fmt(l.faith)}</td></tr>`).join('')}
-      <tr><th>结余</th><th>${G.money}</th><th>${G.life}</th><th>${G.faith}</th></tr>
-    </table>
-    <div class="actions"><button class="btn primary" id="next">${ending ? '……' : '夜间'}</button></div>`,
+    <h2>第${cn(G.day)}日 · 班次结算</h2>
+    <div class="ledger">
+      <div class="ledger-page">
+        ${row('判', '审判准确率', `${R.length ? Math.round(correct.length / R.length * 100) : 100}%`, R.length && correct.length / R.length < 0.8)}
+        ${row('过', '过堂亡魂', `${R.length} / ${D.souls.length}`, eff < 0.6)}
+        ${row('伪', '识破伪人', `${caught} 名`)}
+        ${released ? row('漏', '放走伪人', `${released} 名`, true) : ''}
+        ${wrongN ? row('误', '误判', `${wrongN} 件`, true) : ''}
+        ${row('币', '冥币所得', `+${sum('money')}`)}
+        <div style="max-height:120px;overflow:auto;margin-top:6px">${lines.filter((l) => !costs.includes(l) || l.label.startsWith('误判') || l.label.startsWith('冤押')).map((l) => `<div class="ledger-row minor"><span class="lbl">${l.label}</span><span>${[l.money && `冥币 ${sign(l.money)}`, l.life && `阴寿 ${sign(l.life)}`, l.faith && `信仰 ${sign(l.faith)}`].filter(Boolean).join(' · ')}</span></div>`).join('')}</div>
+      </div>
+      <div class="ledger-page">
+        <div class="bar-head">阴寿<small>${G.life} / 100</small></div>
+        <div class="bar"><i style="width:${Math.max(0, G.life)}%"></i></div>
+        <div class="bar-head">信仰<small>${G.faith} / 1000</small></div>
+        <div class="bar"><i style="width:${G.faith / 10}%;background:linear-gradient(#c9a45c,#8a6d3a)"></i></div>
+        <div class="bar-head">六道去向<small>平衡 ${Math.round(balance * 100)}%</small></div>
+        <div class="bar six"><span></span><span></span><span></span><span></span><span></span><span></span>${mark(should, true)}${mark(lean)}</div>
+        <div class="bar-legend"><span>天</span><span>人</span><span>修罗</span><span>畜</span><span>饿鬼</span><span>地狱</span></div>
+        ${costs.filter((l) => !l.label.startsWith('误判') && !l.label.startsWith('冤押')).map((l) => `<div class="ledger-row minor"><span class="lbl">${l.label}</span><span class="val neg">${[l.money && `冥币 ${sign(l.money)}`, l.life && `阴寿 ${sign(l.life)}`, l.faith && `信仰 ${sign(l.faith)}`].filter(Boolean).join(' ')}</span></div>`).join('')}
+        <div class="ledger-row"><span class="lbl">结余冥币</span><span class="val${G.money < 0 ? ' neg' : ''}">${G.money}</span></div>
+      </div>
+    </div>
+    <div class="actions"><button class="btn primary" id="next">${ending ? '……' : '入夜'}</button></div>`,
   (el) => el.querySelector('#next').onclick = () => (ending === 'finale' ? showFinale() : ending ? showEnding(ending) : night()), 'night');
 }
 
@@ -677,6 +776,7 @@ function night() {
 }
 
 function nightEvent(ev, done) {
+  if (ev.npc) collect('npcs', ev.npc[0], { name: ev.npc[1] });
   const list = ev.choices.filter((c) => !c.when || c.when(G));
   const who = ev.npc ? portrait(ev.npc[0], ev.npc[1]) : '';
   modal(`<h2>夜 · ${ev.title}</h2><div class="letter-wrap">${who}<div class="letter">${ev.text(G)}</div></div>
@@ -695,41 +795,51 @@ const MENGPO_LINES = [
   '夜深了，喝口热的？……哦，你还不能喝。',
   '崔府君前几日也来过，买了一盒朱砂。掺金的那种。',
 ];
-function shop() {
+function shop(selId = null) {
+  collect('npcs', 'mengpo', { name: '孟婆' });
   const avail = ARTIFACTS.filter((a) => a.unlock <= G.day);
-  const soon = ARTIFACTS.find((a) => a.unlock > G.day);
+  const soon = ARTIFACTS.filter((a) => a.unlock > G.day).slice(0, 2);
   const line = G.day >= 26 && G.story.goldInk ? MENGPO_LINES[3] : MENGPO_LINES[G.day % 3];
-  const render = () => modal(`
-    <h2>夜 · 法宝阁</h2>
+  const priceOf = (a) => {
+    const lv = G.items[a.id] || 0;
+    if (a.consumable) return { lv, price: a.price, label: `买一根 · ${a.price}`, dis: G.money < a.price, info: lv ? `余 ${lv} 根` : '未购' };
+    const price = lv === 0 ? a.price : a.price * lv;
+    return { lv, price, label: lv === 0 ? `购置 · ${price}` : lv >= 3 ? '已满级' : `升级 · ${price}`, dis: lv >= 3 || G.money < price,
+      info: lv ? `${lv} 级 · 每日 ${a.uses + lv - 1} 次` : `每日 ${a.uses} 次` };
+  };
+  const sel = avail.find((a) => a.id === selId) || avail[0];
+  let detail = '<p style="text-align:center">法宝阁尚未开张（第五日起）。</p>';
+  if (sel) {
+    const p = priceOf(sel);
+    detail = `<h3>${sel.name}</h3><div class="pic">${artIcon(sel, 88)}</div>
+      <dl><dt>类型</dt><dd>${sel.consumable ? '消耗品' : '法器'} · ${p.info}</dd>
+      <dt>效果</dt><dd>${sel.desc}</dd><dt>出处</dt><dd>${sel.src}</dd></dl>
+      <div class="buy"><button class="btn primary" data-buy="${sel.id}" data-p="${p.price}" ${p.dis ? 'disabled' : ''}>${p.label}</button></div>`;
+  }
+  modal(`
+    <h2>法宝阁</h2>
     <div class="npc-row">${portrait('mengpo', '孟婆')}<div class="npc-say"><b>孟婆</b>${line}</div></div>
     <p style="text-align:center">冥币 <b>${G.money}</b></p>
-    <div class="shop-list">
-    ${avail.length ? avail.map((a) => {
-      const lv = G.items[a.id] || 0;
-      let price, label, dis, info = '';
-      if (a.consumable) {
-        price = a.price; label = `买一根 ${price}`; dis = G.money < price;
-        info = lv ? ` · 余 ${lv} 根` : '';
-      } else {
-        price = lv === 0 ? a.price : a.price * lv;
-        label = lv === 0 ? `购置 ${price}` : lv >= 3 ? '已满级' : `升级 ${price}`;
-        dis = lv >= 3 || G.money < price;
-        info = lv ? ` · ${lv} 级（每日 ${a.uses + lv - 1} 次）` : ` · 每日 ${a.uses} 次`;
-      }
-      return `<div class="shop-item">${artIcon(a, 44)}<div class="info"><b>${a.name}</b>${info} <small class="src">${a.src}</small><br><small>${a.desc}</small></div>
-        <button class="btn" data-id="${a.id}" data-p="${price}" ${dis ? 'disabled' : ''}>${label}</button></div>`;
-    }).join('') : '<p style="text-align:center;color:#6c5638">法宝阁尚未开张（第五日起）。</p>'}
+    <div class="shop">
+      <div class="shop-tags">
+        ${avail.map((a) => `<div class="shop-tag${a === sel ? ' sel' : ''}" data-sel="${a.id}">${artIcon(a, 56)}${a.name}<small>${priceOf(a).info}</small></div>`).join('')}
+        ${soon.map((a) => `<div class="shop-tag locked"><span class="art-glyph">？</span>${a.name}<small>第${cn(a.unlock)}日进货</small></div>`).join('')}
+      </div>
+      <div class="frame-paper shop-detail">${detail}</div>
     </div>
-    ${soon ? `<p style="text-align:center;font-size:13px;color:#6c5638">孟婆说，第${cn(soon.unlock)}日会进一件「${soon.name}」。</p>` : ''}
-    <div class="actions"><button class="btn primary" id="sleep">就寝 · 进入第${cn(G.day + 1)}日</button></div>`,
+    <div class="actions"><button class="btn" id="codex">志怪典藏馆</button><button class="btn primary" id="sleep">就寝 · 进入第${cn(G.day + 1)}日</button></div>`,
   (el) => {
-    el.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => {
-      G.money -= +b.dataset.p; G.items[b.dataset.id] = (G.items[b.dataset.id] || 0) + 1; sound.play('coin'); hud(); render();
-    });
+    el.querySelectorAll('[data-sel]').forEach((t) => t.onclick = () => { sound.play('paper'); shop(t.dataset.sel); });
+    const b = el.querySelector('[data-buy]');
+    if (b) b.onclick = () => {
+      G.money -= +b.dataset.p; G.items[b.dataset.buy] = (G.items[b.dataset.buy] || 0) + 1; sound.play('coin');
+      collect('items', b.dataset.buy, { name: sel.name }); hud(); shop(sel.id);
+    };
+    el.querySelector('#codex').onclick = () => { codexReturn = () => shop(sel?.id); openCodex(); };
     el.querySelector('#sleep').onclick = () => { G.day++; startDay(); };
   }, 'night');
-  render();
 }
+let codexReturn = null;
 
 // 法宝图标：缺图时退回朱印字
 function artIcon(a, size = 0) {
@@ -845,8 +955,10 @@ let handbookOpen = false;
 $('#btn-compare').onclick = () => setCompare(!document.body.classList.contains('comparing'));
 $('#btn-verdict').onclick = openVerdict;
 $('#btn-handbook').onclick = handbook;
+$('#btn-codex').onclick = () => openCodex();
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') { toggleSound(); return; }
+  if (e.code === 'KeyK') { if (codexOpen) { $('#modal-card .actions:last-child button')?.click(); } else if (!isModalOpen()) openCodex(); return; }
   if (e.code === 'KeyH') { if (handbookOpen) { closeModal(); handbookOpen = false; } else handbook(); return; }
   if (isModalOpen()) return;
   if (e.code === 'Space') { e.preventDefault(); setCompare(!document.body.classList.contains('comparing')); }
@@ -879,7 +991,10 @@ function loop(now) {
     lb.style.display = p.visible ? 'block' : 'none';
     // 亡魂会上下漂，按钮别跟着抖（抖动的按钮很难点中）：只在挪动超过 12px 时才跟过去
     const ox = parseFloat(lb.style.left) || 0, oy = parseFloat(lb.style.top) || 0;
-    if (Math.abs(p.x - ox) > 12 || Math.abs(p.y - oy) > 12) { lb.style.left = Math.round(p.x) + 'px'; lb.style.top = Math.round(p.y) + 'px'; }
+    if (Math.abs(p.x - ox) > 12 || Math.abs(p.y - oy) > 12) {
+      lb.style.left = Math.round(p.x) + 'px'; lb.style.top = Math.round(p.y + 30) + 'px';
+      const bb = $('#bubble'); bb.style.left = Math.round(p.x + 8) + 'px'; bb.style.top = Math.round(p.y - 70) + 'px';
+    }
   } else lb.style.display = 'none';
   requestAnimationFrame(loop);
 }

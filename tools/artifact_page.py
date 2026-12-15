@@ -11,7 +11,7 @@ body = html[html.index('<div id="app">'):html.index('</body>')]
 body = re.sub(r'<script[^>]*></script>', '', body)
 page = f'''<title>善恶簿</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 :root{{color-scheme:dark}}
 {css}

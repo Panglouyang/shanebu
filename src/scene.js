@@ -469,11 +469,14 @@ export class Hall {
           vec3 c = sc + bgc * (1. - sqrt(s.a));
           // 暗角
           vec2 q = uv - vec2(.5, .58); c *= 1. - dot(q, q) * .9;
-          float t = B[int(mod(px.x, 4.)) + int(mod(px.y, 4.)) * 4] / 16. - .5;
-          c += t * .07;
+          // 刻本网点：45° 旋转的圆点网 + 纸纹颗粒，压到调色板后再掺回一点原色，保住细节
+          vec2 rp = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / 3.2;
+          float dotv = length(fract(rp) - .5);
+          float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
+          c += (dotv - .36) * .16 + grain * .05;
           float bd = 1e9; vec3 o = uPal[0];
           for (int i = 0; i < ${PALETTE.length}; i++) { vec3 d = c - uPal[i]; float e = dot(d, d); if (e < bd) { bd = e; o = uPal[i]; } }
-          gl_FragColor = vec4(o, 1.);
+          gl_FragColor = vec4(mix(o, clamp(c, 0., 1.), .28), 1.);
         }`,
       depthTest: false, depthWrite: false, toneMapped: false,
     });

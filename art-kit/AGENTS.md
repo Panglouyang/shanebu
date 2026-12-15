@@ -17,5 +17,5 @@ Style: Chinese ink-wash (shuimo) painting meets dark folk-horror illustration. M
 - 亡魂头像：20 个人的年龄、胖瘦、脸型、眉眼必须明显不同，不要都是俊秀青年。
 - 头像改动版：上传基础版做图像编辑，每次只改一处，其余保持完全一致；把改动记进 assets/souls/heads/heads.csv。
 
-## 像素风（当前画风）
-画风已改为像素风，提示词改用 BATCH_PIXEL.md 里的风格前缀。
+## 当前画风
+画风已改为刻本 / 木版画风（见参考图），提示词改用 BATCH_ART.md 里的风格前缀。

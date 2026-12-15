@@ -90,7 +90,7 @@ scholar_01_1.png,scholar,m,24,mole left cheek
 | `props/censer.png`、`inkstone.png`、`ledger.png` | 案上道具：香炉、笔砚、善恶簿本体 | 见 BATCH_P2.md |
 | `souls/tells/reveal_luosha_01.png`、`_02` | 罗刹鸟原形 | 1024×1024 透明 |
 
-这一批的文件名、画面和提示词都写在 `art-kit/BATCH_P2.md`；改成像素风后的新提示词在 `art-kit/BATCH_PIXEL.md`。
+这一批的文件名、画面和提示词都写在 `art-kit/BATCH_P2.md`；改成像素风后的新提示词在 `art-kit/BATCH_ART.md`。
 
 
 音效 `audio/`，OGG 或 MP3。可从 freesound.org 找 CC0 素材，或用 ElevenLabs 生成音效、Suno 生成音乐：

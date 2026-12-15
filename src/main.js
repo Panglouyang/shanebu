@@ -159,7 +159,7 @@ function renderEdict() {
   const standing = STANDING_RULES.filter((r) => r.day === D.day);
   let text, canRefute = false;
   if (D.daily) { text = D.daily.text; canRefute = !D.refuteUsed; }
-  else if (standing.length) text = '新增规程：' + standing.map((r) => r.text).join(' ');
+  else if (standing.length) text = '新增规程：' + standing.map((r) => r.short).join('；') + '<small class="edict-more">全文见判官手册（H）</small>';
   else text = '依常规审案。';
   el.className = 'paper' + (D.refuted ? ' refuted' : '');
   el.innerHTML = `

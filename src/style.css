@@ -2615,3 +2615,10 @@ kbd,
   text-align: center;
   color: var(--p2);
 }
+
+/* ---------- 右栏重新分配：笔录定高，疑点栏占余下空间；日规框只放短句 ---------- */
+#side .side-block.grow { flex: none; }
+#transcript { flex: none; height: 300px; }
+#side .side-block:has(#clues) { flex: 1; min-height: 0; }
+#clues { flex: 1; max-height: none; }
+#edict .edict-more { display: block; margin-top: 4px; font: 12px 'Fusion Pixel', monospace; color: var(--p2); }

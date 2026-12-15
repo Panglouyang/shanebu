@@ -227,7 +227,8 @@ export function makeSoul(ctx, forceKind = null) {
   }
 
   const opt = { transfer };
-  const needDoc = (cond) => cond && chance(0.68);
+  // 水府文书、师承路引、药方存根只在第七日有日规之后出现，免得新手以为要核对它们
+  const needDoc = (cond) => cond && day >= 7 && chance(0.68);
   opt.shuifu = needDoc(s.cause === '溺水');
   opt.shicheng = needDoc(s.job === '道士' || s.job === '僧人');
   opt.yaofang = needDoc(s.job === '医者');

@@ -59,7 +59,7 @@ export function codexView(G, tab, selId) {
   const thumb = (id) => {
     const e = book[id], ok = !!got[id];
     return `<div class="codex-thumb${ok ? '' : ' locked'}${id === sel ? ' sel' : ''}" data-id="${id}">
-      ${ok ? `<div class="th" data-th="${id}"></div>` : '<span class="q">？</span>'}<span class="nm">${ok ? e.name : '未收录'}</span></div>`;
+      ${ok ? `<div class="th" data-th="${id}"></div>` : '<span class="q">?</span>'}<span class="nm">${ok ? e.name : '未收录'}</span></div>`;
   };
   let card = '<p class="codex-count">尚未收录任何条目。</p>';
   if (sel) {
@@ -89,7 +89,7 @@ export function codexView(G, tab, selId) {
       if (tabs[tab] === 'kinds') return rec.face ? headCanvas(rec.face, { job: rec.job, reveal: ['huapi', 'jingguai', 'luosha'].includes(id) ? id : null, variant: 0 }) : null;
       if (tabs[tab] === 'souls') return rec.face ? headCanvas(rec.face) : null;
       if (tabs[tab] === 'items') { const d = document.createElement('div'); d.innerHTML = artIcon(e, 64); return d; }
-      const d = document.createElement('div'); d.innerHTML = portrait(id, e.name); return d;
+      const d = document.createElement('span'); d.className = 'seal-mini'; d.textContent = e.name; return d;
     };
     el.querySelectorAll('[data-th]').forEach((box) => { const p = pic(box.dataset.th); if (p) box.replaceWith(p); else box.remove(); });
     if (!sel) return;

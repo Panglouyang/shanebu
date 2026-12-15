@@ -751,7 +751,12 @@ function endShift() {
         ${released ? row('漏', '放走伪人', `${released} 名`, true) : ''}
         ${wrongN ? row('误', '误判', `${wrongN} 件`, true) : ''}
         ${row('币', '冥币所得', `+${sum('money')}`)}
-        <div style="max-height:120px;overflow:auto;margin-top:6px">${lines.filter((l) => !costs.includes(l) || l.label.startsWith('误判') || l.label.startsWith('冤押')).map((l) => `<div class="ledger-row minor"><span class="lbl">${l.label}</span><span>${[l.money && `冥币 ${sign(l.money)}`, l.life && `阴寿 ${sign(l.life)}`, l.faith && `信仰 ${sign(l.faith)}`].filter(Boolean).join(' · ')}</span></div>`).join('')}</div>
+        <div class="ledger-notes">${lines.filter((l) => !costs.includes(l) || l.label.startsWith('误判') || l.label.startsWith('冤押')).map((l) => {
+          const m = l.label.match(/^(误判|冤押良魂)：(.+?)（(.+)）(.*)$/);
+          const lbl = m ? `<b>${m[1]}</b> ${m[2]}<small>${m[3]}${m[4]}</small>` : l.label;
+          const eff = [l.money && `冥币 ${sign(l.money)}`, l.life && `阴寿 ${sign(l.life)}`, l.faith && `信仰 ${sign(l.faith)}`].filter(Boolean).join(' ');
+          return `<div class="note"><span class="lbl">${lbl}</span><span class="eff${l.money < 0 || l.life < 0 || l.faith < 0 ? ' neg' : ''}">${eff}</span></div>`;
+        }).join('')}</div>
       </div>
       <div class="ledger-page">
         <div class="bar-head">阴寿<small>${G.life} / 100</small></div>
@@ -823,7 +828,7 @@ function shop(selId = null) {
     <div class="shop">
       <div class="shop-tags">
         ${avail.map((a) => `<div class="shop-tag${a === sel ? ' sel' : ''}" data-sel="${a.id}">${artIcon(a, 56)}${a.name}<small>${priceOf(a).info}</small></div>`).join('')}
-        ${soon.map((a) => `<div class="shop-tag locked"><span class="art-glyph">？</span>${a.name}<small>第${cn(a.unlock)}日进货</small></div>`).join('')}
+        ${soon.map((a) => `<div class="shop-tag locked"><span class="art-glyph">?</span>${a.name}<small>第${cn(a.unlock)}日进货</small></div>`).join('')}
       </div>
       <div class="frame-paper shop-detail">${detail}</div>
     </div>

@@ -1857,3 +1857,25 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
 #side .side-block:has(#clues) { min-height: 90px; }
 .doc { width: 250px; }
 .shop-tag .art-glyph { display: flex; }
+/* 结算明细：不滚动，一条一行，影响写在右边 */
+.ledger-notes { margin-top: 6px; }
+.ledger-notes .note { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px dotted #6b563688; font-size: 14px; }
+.ledger-notes .lbl { flex: 1; min-width: 0; }
+.ledger-notes .lbl small { display: block; font-size: 12px; color: var(--paper-edge); }
+.ledger-notes .eff { flex: none; white-space: nowrap; font-size: 13px; color: var(--moss); }
+.ledger-notes .eff.neg { color: var(--cinnabar); }
+.ledger-page { min-height: 0; }
+.ledger-row .lbl { white-space: nowrap; }
+.ledger-row.minor .lbl { white-space: normal; }
+/* 问号居中（全角问号的字形偏左，改用半角并居中） */
+.codex-thumb { place-items: center; user-select: none; -webkit-tap-highlight-color: transparent; }
+.codex-thumb .q { display: block; width: 100%; text-align: center; margin-top: -18px; line-height: 1; font-family: Georgia, serif; }
+.art-glyph { font-family: Georgia, "Noto Serif SC", serif; line-height: 1; }
+.shop-tag.locked .art-glyph { display: flex; align-items: center; justify-content: center; margin: 8px auto; color: var(--paper-edge); border-color: var(--paper-edge); }
+.shop-tag, .codex-thumb, .qbtn, .slot { user-select: none; -webkit-tap-highlight-color: transparent; }
+/* 人物缩略图：竖排朱印 */
+.seal-mini { writing-mode: vertical-rl; margin-top: -16px; padding: 8px 4px; font-size: 20px; font-weight: 900; letter-spacing: 6px;
+  color: var(--gold2); background: var(--lacquer); border: 2px solid var(--gold); box-shadow: 0 0 0 3px #5a1a1266; }
+/* 法宝阁：挂牌按格子排，窄屏也两列 */
+.shop-tags { display: grid; grid-template-columns: repeat(auto-fill, 112px); justify-content: center; align-content: start; gap: 22px 8px; }
+.codex-src b { white-space: nowrap; flex: none; }

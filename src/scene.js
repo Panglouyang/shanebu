@@ -406,7 +406,7 @@ export class Hall {
 
   /** 亡魂脸的屏幕位置（比对连线用） */
   soulHeadPos() {
-    const v = new THREE.Vector3(this.soul.position.x, this.soul.position.y + 0.93 * SOUL_SCALE, this.soul.position.z).project(this.camera);
+    const v = new THREE.Vector3(this.soul.position.x, this.soul.position.y + 1.04 * SOUL_SCALE, this.soul.position.z).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top };
   }

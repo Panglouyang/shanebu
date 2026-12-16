@@ -532,9 +532,46 @@ function tryCompare(ka, kb) {
 }
 
 /** 在两处比对的字段之间拉一条朱线，中间挂一枚结论小匾，几秒后淡去 */
+let link = null;   // 当前显示的比对连线：{ ka, kb, bad, sign, tag }
+
 function drawLink(ka, kb, text, bad) {
+  clearLink(true);
+  const layer = $('#cmp-layer');
+  const col = bad ? '#b8361f' : '#6f8f72';
+  layer.innerHTML = `<path class="halo"/><path class="ink" stroke="${col}" ${bad ? '' : 'stroke-dasharray="2 7"'}/>
+    <g class="ra" fill="none" stroke="${col}" stroke-width="2.2"></g><g class="rb" fill="none" stroke="${col}" stroke-width="2.2"></g>`;
+  const tag = document.createElement('div');
+  tag.className = 'cmp-tag' + (bad ? '' : ' ok'); tag.textContent = text;
+  $('#app').appendChild(tag);
+  link = { ka, kb, bad, sign: 0, tag };
+  layer.classList.remove('out');
+  if (!layoutLink()) return;
+  if (bad) {   // 朱笔从一头画到另一头
+    const ink = layer.querySelector('.ink'), L = ink.getTotalLength();
+    ink.style.strokeDasharray = L; ink.style.strokeDashoffset = L;
+    requestAnimationFrame(() => { ink.style.transition = 'stroke-dashoffset .45s ease-out'; ink.style.strokeDashoffset = 0; });
+    setTimeout(() => { ink.style.transition = ''; ink.style.strokeDasharray = 'none'; }, 520);
+  }
+  clearTimeout(drawLink.t);
+  drawLink.t = setTimeout(() => clearLink(), 2600);
+}
+
+function clearLink(now = false) {
+  clearTimeout(drawLink.t);
+  if (!link) return;
+  const layer = $('#cmp-layer'), old = link;
+  link = null;
+  old.tag.remove();
+  if (now) { layer.innerHTML = ''; return; }
+  layer.classList.add('out');
+  setTimeout(() => { if (!link) layer.innerHTML = ''; }, 500);
+}
+
+/** 按两端当前的位置重画连线（亡魂在漂、文书被拖动时每帧调用）。两端找不到时返回 false */
+function layoutLink() {
+  if (!link) return false;
   const app = $('#app').getBoundingClientRect();
-  // 每一端：{ x, y, r }。亡魂本人的形貌直接指到脸上，其余指到字段边缘，不压住字
+  // 每一端：亡魂本人的形貌直接指到脸上，其余指到字段边缘，不压住字
   const end = (k) => {
     if (k === 'soul.face') { const h = hall.soulHeadPos(); return { x: h.x - app.left, y: h.y - app.top, r: 34, face: true }; }
     const e = [...document.querySelectorAll(`[data-key="${k}"]`)].find((x) => x.offsetParent);
@@ -548,45 +585,34 @@ function drawLink(ka, kb, text, bad) {
     const t = Math.min(p.w / Math.abs(dx || 1e-6), p.h / Math.abs(dy || 1e-6));
     return [p.x + dx * Math.min(1, t), p.y + dy * Math.min(1, t)];
   };
+  const A = end(link.ka), Bp = end(link.kb);
   const layer = $('#cmp-layer');
-  layer.innerHTML = '';
-  document.querySelectorAll('.cmp-tag').forEach((t) => t.remove());
-  let mx = app.width / 2, my = app.height / 2;
-  const A = end(ka), Bp = end(kb);
-  if (A && Bp) {
-    const [x1, y1] = toEdge(A, Bp), [x2, y2] = toEdge(Bp, A);
-    // 弯一点的朱笔线：控制点往法线方向偏出线长的 18%，并且朝远离亡魂身子的一侧拱
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-    let nx = -dy / len, ny = dx / len;
+  if (!A || !Bp) { layer.style.visibility = 'hidden'; link.tag.style.visibility = 'hidden'; return false; }
+  layer.style.visibility = ''; link.tag.style.visibility = '';
+  const [x1, y1] = toEdge(A, Bp), [x2, y2] = toEdge(Bp, A);
+  // 弯弧：控制点往法线方向偏出；朝哪边拱只在第一次定下，之后不再翻面
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const bend = Math.min(140, len * 0.22);
+  const mid = [(x1 + x2) / 2, (y1 + y2) / 2];
+  if (!link.sign) {
     const soul = hall.soulHeadPos(), sx = soul.x - app.left, sy = soul.y - app.top + 160;
-    const bend = Math.min(140, len * 0.22);
-    const mid = [(x1 + x2) / 2, (y1 + y2) / 2];
-    const far = (sgn) => Math.hypot(mid[0] + sgn * nx * bend - sx, mid[1] + sgn * ny * bend - sy);
-    if (far(-1) > far(1)) { nx = -nx; ny = -ny; }
-    if (len < 260 && ny > 0) { nx = -nx; ny = -ny; }   // 短线一律往上拱
-    const cx = mid[0] + nx * bend, cy = mid[1] + ny * bend;
-    const d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
-    const col = bad ? '#b8361f' : '#6f8f72';
-    const ring = (p) => (p.face
-      ? `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="none" stroke="${col}" stroke-width="2.5" stroke-dasharray="${bad ? '0' : '4 5'}"/>`
-      : `<rect x="${p.x - p.w - 4}" y="${p.y - p.h - 3}" width="${2 * p.w + 8}" height="${2 * p.h + 6}" rx="${p.h + 3}" fill="none" stroke="${col}" stroke-width="2"/>`);
-    layer.innerHTML = `<path d="${d}" class="halo"/><path d="${d}" class="ink" stroke="${col}" ${bad ? '' : 'stroke-dasharray="2 7"'}/>${ring(A)}${ring(Bp)}`;
-    const ink = layer.querySelector('.ink');
-    if (bad) {
-      const L = ink.getTotalLength();
-      ink.style.strokeDasharray = L; ink.style.strokeDashoffset = L;
-      requestAnimationFrame(() => { ink.style.transition = 'stroke-dashoffset .45s ease-out'; ink.style.strokeDashoffset = 0; });
-    }
-    // 小匾挂在弧线顶点
-    mx = 0.25 * x1 + 0.5 * cx + 0.25 * x2; my = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+    const far = (g) => Math.hypot(mid[0] + g * nx * bend - sx, mid[1] + g * ny * bend - sy);
+    link.sign = far(-1) > far(1) ? -1 : 1;
+    if (len < 260 && link.sign * ny > 0) link.sign = -link.sign;   // 短线一律往上拱
   }
-  layer.classList.remove('out'); void layer.offsetWidth;
-  const tag = document.createElement('div');
-  tag.className = 'cmp-tag' + (bad ? '' : ' ok'); tag.textContent = text;
-  tag.style.left = mx + 'px'; tag.style.top = my + 'px';
-  $('#app').appendChild(tag);
-  clearTimeout(drawLink.t);
-  drawLink.t = setTimeout(() => { layer.classList.add('out'); setTimeout(() => { if (layer.classList.contains('out')) layer.innerHTML = ''; }, 500); tag.remove(); }, 2600);
+  const cx = mid[0] + link.sign * nx * bend, cy = mid[1] + link.sign * ny * bend;
+  const d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
+  layer.querySelectorAll('path').forEach((pth) => pth.setAttribute('d', d));
+  const ring = (p) => (p.face
+    ? `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" ${link.bad ? '' : 'stroke-dasharray="4 5"'}/>`
+    : `<rect x="${p.x - p.w - 4}" y="${p.y - p.h - 3}" width="${2 * p.w + 8}" height="${2 * p.h + 6}" rx="${p.h + 3}"/>`);
+  layer.querySelector('.ra').innerHTML = ring(A);
+  layer.querySelector('.rb').innerHTML = ring(Bp);
+  // 小匾挂在弧线顶点
+  link.tag.style.left = (0.25 * x1 + 0.5 * cx + 0.25 * x2) + 'px';
+  link.tag.style.top = (0.25 * y1 + 0.5 * cy + 0.25 * y2) + 'px';
+  return true;
 }
 
 // ---------------- 观其形貌：把亡魂拉近细看，和冥籍画像并排 ----------------
@@ -687,7 +713,7 @@ async function judge(v) {
   soul.onJudge && soul.onJudge(G, v);
   if (soul.kind !== 'normal' && v !== '收押伪人') G.consecutiveRelease++;
   else if (soul.kind !== 'normal') G.consecutiveRelease = 0;
-  setBubble(null);
+  setBubble(null); clearLink(true);
   sound.play('whoosh', { dark: v === '地狱道' || v === '收押伪人' });
   await hall.soulExit(v);
   // 典藏馆
@@ -1036,6 +1062,7 @@ function loop(now) {
       const bb = $('#bubble'); bb.style.left = Math.round(p.x + 8) + 'px'; bb.style.top = Math.round(p.y - 70) + 'px';
     }
   } else lb.style.display = 'none';
+  if (link) layoutLink();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

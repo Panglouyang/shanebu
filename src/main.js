@@ -532,26 +532,20 @@ function tryCompare(ka, kb) {
 }
 
 /** 在两处比对的字段之间拉一条朱线，中间挂一枚结论小匾，几秒后淡去 */
-let link = null;   // 当前显示的比对连线：{ ka, kb, bad, sign, tag }
+let link = null;   // 当前显示的比对标记：{ ka, kb, bad, tag }
 
 function drawLink(ka, kb, text, bad) {
   clearLink(true);
   const layer = $('#cmp-layer');
   const col = bad ? '#b8361f' : '#6f8f72';
-  layer.innerHTML = `<path class="halo"/><path class="ink" stroke="${col}" ${bad ? '' : 'stroke-dasharray="2 7"'}/>
-    <g class="ra" fill="none" stroke="${col}" stroke-width="2.2"></g><g class="rb" fill="none" stroke="${col}" stroke-width="2.2"></g>`;
+  // 不再画连线，只把比对的两处圈出来，结论小匾挂在后点的那一处上方
+  layer.innerHTML = `<g class="ra" fill="none" stroke="${col}" stroke-width="2.2"></g><g class="rb" fill="none" stroke="${col}" stroke-width="2.2"></g>`;
   const tag = document.createElement('div');
   tag.className = 'cmp-tag' + (bad ? '' : ' ok'); tag.textContent = text;
   $('#app').appendChild(tag);
-  link = { ka, kb, bad, sign: 0, tag };
+  link = { ka, kb, bad, tag };
   layer.classList.remove('out');
   if (!layoutLink()) return;
-  if (bad) {   // 朱笔从一头画到另一头
-    const ink = layer.querySelector('.ink'), L = ink.getTotalLength();
-    ink.style.strokeDasharray = L; ink.style.strokeDashoffset = L;
-    requestAnimationFrame(() => { ink.style.transition = 'stroke-dashoffset .45s ease-out'; ink.style.strokeDashoffset = 0; });
-    setTimeout(() => { ink.style.transition = ''; ink.style.strokeDasharray = 'none'; }, 520);
-  }
   clearTimeout(drawLink.t);
   drawLink.t = setTimeout(() => clearLink(), 2600);
 }
@@ -579,39 +573,21 @@ function layoutLink() {
     const r = e.getBoundingClientRect();
     return { x: r.left + r.width / 2 - app.left, y: r.top + r.height / 2 - app.top, w: r.width / 2, h: r.height / 2 };
   };
-  const toEdge = (p, q) => {   // 从 p 的中心朝 q 走到 p 的边框上
-    if (p.face) { const d = Math.hypot(q.x - p.x, q.y - p.y) || 1; return [p.x + (q.x - p.x) / d * p.r, p.y + (q.y - p.y) / d * p.r]; }
-    const dx = q.x - p.x, dy = q.y - p.y;
-    const t = Math.min(p.w / Math.abs(dx || 1e-6), p.h / Math.abs(dy || 1e-6));
-    return [p.x + dx * Math.min(1, t), p.y + dy * Math.min(1, t)];
-  };
   const A = end(link.ka), Bp = end(link.kb);
   const layer = $('#cmp-layer');
   if (!A || !Bp) { layer.style.visibility = 'hidden'; link.tag.style.visibility = 'hidden'; return false; }
   layer.style.visibility = ''; link.tag.style.visibility = '';
-  const [x1, y1] = toEdge(A, Bp), [x2, y2] = toEdge(Bp, A);
-  // 弯弧：控制点往法线方向偏出；朝哪边拱只在第一次定下，之后不再翻面
-  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len, ny = dx / len;
-  const bend = Math.min(140, len * 0.22);
-  const mid = [(x1 + x2) / 2, (y1 + y2) / 2];
-  if (!link.sign) {
-    const soul = hall.soulHeadPos(), sx = soul.x - app.left, sy = soul.y - app.top + 160;
-    const far = (g) => Math.hypot(mid[0] + g * nx * bend - sx, mid[1] + g * ny * bend - sy);
-    link.sign = far(-1) > far(1) ? -1 : 1;
-    if (len < 260 && link.sign * ny > 0) link.sign = -link.sign;   // 短线一律往上拱
-  }
-  const cx = mid[0] + link.sign * nx * bend, cy = mid[1] + link.sign * ny * bend;
-  const d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
-  layer.querySelectorAll('path').forEach((pth) => pth.setAttribute('d', d));
   const ring = (p) => (p.face
     ? `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" ${link.bad ? '' : 'stroke-dasharray="4 5"'}/>`
     : `<rect x="${p.x - p.w - 4}" y="${p.y - p.h - 3}" width="${2 * p.w + 8}" height="${2 * p.h + 6}" rx="${p.h + 3}"/>`);
   layer.querySelector('.ra').innerHTML = ring(A);
   layer.querySelector('.rb').innerHTML = ring(Bp);
-  // 小匾挂在弧线顶点
-  link.tag.style.left = (0.25 * x1 + 0.5 * cx + 0.25 * x2) + 'px';
-  link.tag.style.top = (0.25 * y1 + 0.5 * cy + 0.25 * y2) + 'px';
+  // 小匾挂在后点的那一处上方
+  const rad = Bp.face ? Bp.r : Bp.h;
+  let ty = Bp.y - rad - 22;
+  if (ty < 120) ty = Bp.y + rad + 22;   // 太靠上会被顶栏挡住，挂到下方
+  link.tag.style.left = Bp.x + 'px';
+  link.tag.style.top = ty + 'px';
   return true;
 }
 

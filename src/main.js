@@ -951,6 +951,7 @@ function checkEnding(final) {
     const acc = G.totalJudged ? G.totalCorrect / G.totalJudged : 0;
     const bal = G.balanceDays ? G.balanceSum / G.balanceDays : 0;
     if (acc >= 0.95 && bal >= 0.9 && G.faith >= 800) return 'glory';
+    if (Object.keys(G.codex.books).length >= 10 && acc >= 0.85) return 'canon';   // 古籍收得够多，走典藏结局
     if (G.bribeCount === 0) return 'lone';
     return 'clerk';
   }
@@ -961,6 +962,7 @@ const ENDINGS = {
   decline: ['案馆闭门', '存续耗尽，旧卷堆到了门槛。案馆贴上封条，你的名字也从名册上悄然消失。'],
   infiltrate: ['满城异客', '异客一个接一个从你案前走过。等你察觉时，连馆役都已换了面孔。'],
   glory: ['案馆中兴', '五十日期满，案馆公正之名传遍州县，来核卷的人排到了桥头。馆主命你转为正式主事。'],
+  canon: ['典藏传世', '期满那日，你把收来的古籍一册册上架，编成《志怪案馆藏目》。往后数百年，人们讲起画皮、婴宁与李寄，用的都是你校订过的本子。'],
   lone: ['清灯一盏', '五十日里你一文不取。案馆未必因你而兴，但你问心无愧。'],
   clerk: ['主事卸任', '五十日期满，功过相抵。你交还主事的印，把自己的卷宗也放回了架上。'],
 };

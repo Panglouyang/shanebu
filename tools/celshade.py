@@ -151,23 +151,39 @@ def body(src, dst, key):
     base = cv2.GaussianBlur(cv2.medianBlur((np.clip(D * np.clip((620 - yy) / 260, 0.25, 1) + 0.5, 0, 1) * 255).astype(np.uint8), 31).astype(np.float32) / 255 - 0.5, (0, 0), 2.0)
     out = np.tile(c[1], (*L.shape, 1)).astype(np.float32)
     lo = np.clip((-0.035 - base) / 0.012 + 0.5, 0, 1)[..., None]
-    hi = np.clip((base - 0.075) / 0.012 + 0.5, 0, 1)[..., None]
+    lo = lo * 0.8
     out = out * (1 - lo) + c[0] * lo
+    # 亮面只留在肩头和袖子上沿：按到轮廓的距离给，不按布纹给，免得成迷彩
+    dist = cv2.distanceTransform((m > 128).astype(np.uint8), cv2.DIST_L2, 5) / up
+    side = np.clip((np.abs(xx - 256) - 40) / 50, 0, 1) * np.clip((430 - yy) / 120, 0, 1)
+    hi = (np.clip(1 - np.abs(dist - 11) / 7, 0, 1) * side)
+    hi = cv2.GaussianBlur(np.clip(hi * 1.6, 0, 1).astype(np.float32), (0, 0), 3)[..., None] * 0.38 * (1 - lo)
     out = out * (1 - hi) + c[2] * hi
+    # 领缘、袖缘原图就浅一档，保留（大范围均值差，不看细纹）
+    trim = np.clip((cv2.GaussianBlur(L, (0, 0), 5) - loc - 0.10) / 0.03, 0, 1)[..., None] * 0.55 * (1 - lo)
+    out = out * (1 - trim) + c[2] * trim
     # 手：原图里手的位置固定在胸前
     hand = np.exp(-(((xx - 256) / 46) ** 2 + ((yy - 165) / 40) ** 2) ** 2)
     rg = f[..., 0].astype(np.float32) - f[..., 2].astype(np.float32)
     loc2 = cv2.GaussianBlur(L, (0, 0), 30)
     # 十件衣服的手是同一个姿势、同一个位置：直接用一块多边形圈出来
     poly = (np.array([(74, 116), (84, 98), (98, 79), (118, 67), (138, 67), (152, 80), (160, 100), (165, 121), (152, 127), (138, 118), (125, 117), (110, 126), (90, 127)], np.float32) + (140, 180)) * up
-    isskin = np.zeros(L.shape, np.uint8); cv2.fillPoly(isskin, [poly.astype(np.int32)], 1)
-    isskin = cv2.GaussianBlur(isskin.astype(np.float32), (0, 0), 2.0)[..., None]
+    if key == 'artisan':                      # 围裙和手一样亮，抠不开：借书生的手形（姿势相同）
+        ref = read(src.replace('artisan', 'scholar'))[..., :3]
+        bg = cv2.resize(ref, None, fx=up, fy=up, interpolation=cv2.INTER_CUBIC)
+    gm = np.full(L.shape, cv2.GC_BGD, np.uint8)
+    core = np.zeros(L.shape, np.uint8); cv2.fillPoly(core, [poly.astype(np.int32)], 1)
+    gm[cv2.dilate(core, np.ones((15, 15), np.uint8)) > 0] = cv2.GC_PR_BGD
+    gm[core > 0] = cv2.GC_PR_FGD
+    gm[cv2.erode(core, np.ones((41, 41), np.uint8)) > 0] = cv2.GC_FGD
+    cv2.setRNGSeed(1)
+    cv2.grabCut(cv2.cvtColor(bg, cv2.COLOR_RGB2BGR), gm, None, np.zeros((1, 65)), np.zeros((1, 65)), 5, cv2.GC_INIT_WITH_MASK)
+    bg = rgb.copy(); bg[a < 60] = 90
+    isskin = np.isin(gm, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    isskin = cv2.morphologyEx(cv2.morphologyEx(isskin, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    isskin = cv2.GaussianBlur(isskin.astype(np.float32), (0, 0), 1.4)[..., None]
     sk = hexc('#ecd3bb') * np.clip(0.80 + (L - loc2) * 1.2, 0.72, 1)[..., None]
     out = out * (1 - isskin) + sk * isskin
-    # 领口里露出的脖颈
-    nk = ((((xx - 256) / 30) ** 2 + ((yy - 128) / 30) ** 2 < 1) & (L < 0.42)).astype(np.float32)
-    nk = cv2.GaussianBlur(cv2.morphologyEx(nk, cv2.MORPH_OPEN, np.ones((5, 5))), (0, 0), 1.2)[..., None]
-    out = out * (1 - nk) + hexc('#d9b59b') * nk
     # 里衣白领
     col = ((L > 0.55) & (yy < 125) & (np.abs(xx - 256) < 60) & (rg < 30)).astype(np.float32)
     col = cv2.GaussianBlur(col, (0, 0), 1.2)[..., None]
@@ -180,10 +196,33 @@ def body(src, dst, key):
     out = out * mm + INK * (1 - mm)
     out = cv2.resize(out, None, fx=1 / up, fy=1 / up, interpolation=cv2.INTER_AREA)
     big = cv2.resize(big, None, fx=1 / up, fy=1 / up, interpolation=cv2.INTER_AREA).astype(np.float32)
+    # 领口挖空：头和脖子由游戏垫在衣服后面，从领口里露出来
+    big[collar_hole(rgb, L, up) > 0] = 0
+    big = cv2.GaussianBlur(big, (0, 0), 0.6)
     save(dst, out, big)
 
 
+def collar_hole(rgb, L, up):
+    """原图领口里那块最暗的 V 形：从中心向外长出来"""
+    s = cv2.resize(cv2.GaussianBlur(L, (0, 0), 1.5), None, fx=1 / up, fy=1 / up, interpolation=cv2.INTER_AREA)
+    win = np.zeros(s.shape, np.uint8)      # 十件衣服同一版型，领口都在这个三角里
+    cv2.fillPoly(win, [np.array([(225, 134), (289, 134), (285, 146), (262, 174), (256, 174), (229, 146)], np.int32)], 1)
+    seed = s[146:154, 250:262].mean()
+    dark = ((s < seed + 0.13) & (win > 0)).astype(np.uint8)
+    dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab = cv2.connectedComponents(dark)
+    hole = (lab == lab[150, 256]).astype(np.uint8)
+    hole = cv2.morphologyEx(hole, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    # 后领那圈也去掉（它该在脖子后面，由游戏画衬里代替）：洞口多宽就往上开多宽
+    xs = np.where(hole[140:150].any(0))[0]
+    if len(xs):
+        hole[110:146, xs.min():xs.max() + 1] = 1
+    return hole
+
+
 def main():
+    if sys.argv[1:] == ['characters']:
+        return characters()
     from concurrent.futures import ProcessPoolExecutor
     cv2.setNumThreads(1)
     jobs = []
@@ -205,6 +244,27 @@ def main():
     characters()
 
 
+def compose(Hd, B, neck, sc):
+    """和 src/portrait.js 同一套拼法：领子里衬 → 脖颈 → 头 → 衣服（领口已挖空）"""
+    from PIL import Image, ImageDraw
+    A = np.array(Hd).astype(np.float32)
+    px = A[330:390, 200:312].reshape(-1, 4); px = px[px[:, 3] > 200][:, :3]; px = px[np.argsort(px.sum(1))]
+    skin = tuple(int(v) for v in px[int(len(px) * 0.6)])
+    A[neck - 9:, :, 3] = 0
+    A[neck - 29:neck - 9, :, 3] *= np.linspace(1, 0, 20)[:, None]      # 下缘渐隐进脖颈
+    hd = Image.fromarray(A.astype(np.uint8)).resize((int(512 * sc),) * 2, Image.LANCZOS)
+    S = 4
+    un = Image.new('RGBA', (512 * S, 1124 * S), (0, 0, 0, 0)); d = ImageDraw.Draw(un)
+    P = lambda pts: [(x * S, (y + 100) * S) for x, y in pts]
+    d.polygon(P([(226, 138), (288, 138), (284, 158), (264, 178), (252, 178), (230, 158)]), fill=(58, 40, 48, 255))
+    top = 156 - 29 * sc
+    d.polygon(P([(230, top - 1), (282, top - 1), (284, 178), (228, 178)]), fill=skin + (255,))
+    full = un.resize((512, 1124), Image.LANCZOS)
+    full.alpha_composite(hd, (int(256 - 256 * sc), int(100 + 156 - neck * sc)))
+    full.alpha_composite(B, (0, 100))
+    return full
+
+
 def characters():
     """四位人物的半身像：头像 + 换色的身体，画布 420×520"""
     from PIL import Image
@@ -224,11 +284,7 @@ def characters():
         a = np.array(Hd)[..., 3]
         rows = np.where((a > 100).sum(1) > 80)[0]; neck = rows.max()
         sc = 0.47
-        im = Image.new('RGBA', (512, 1024), (0, 0, 0, 0)); im.alpha_composite(B)
-        fade = np.ones(512, np.float32); fade[neck - 10:neck] = np.linspace(1, 0, 10); fade[neck:] = 0
-        A = np.array(Hd); A[..., 3] = (A[..., 3] * fade[:, None]).astype(np.uint8)
-        hd = Image.fromarray(A).resize((int(512 * sc),) * 2, Image.LANCZOS)
-        full = Image.new('RGBA', (512, 1124), (0, 0, 0, 0)); full.alpha_composite(im, (0, 100)); full.alpha_composite(hd, (int(256 - 256 * sc), int(270 - neck * sc)))
+        full = compose(Hd, B, neck, sc)
         full.crop((86, 40, 426, 461)).resize((420, 520), Image.LANCZOS).save(os.path.join(tmp, k + '.webp'), quality=90)
         os.remove(bp)
 

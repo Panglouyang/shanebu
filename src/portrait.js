@@ -158,6 +158,20 @@ function measureNeck(im) {
   } catch (e) { /* 跨域等情况下量不了，用默认值 */ }
   return 465;
 }
+/** 取脖子的肤色和半宽（512 图坐标），用来把脖子接进领口 */
+function neckColor(ctx, y) {
+  try {
+    const row = ctx.getImageData(0, y, 512, 1).data; let l = -1, r = -1;
+    for (let i = 0; i < 512; i++) if (row[i * 4 + 3] > 200) { if (l < 0) l = i; r = i; }
+    // 肤色从下半张脸取较亮的一档，避开胡须和下巴的阴影
+    const d = ctx.getImageData(200, 330, 112, 60).data, px = [];
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) px.push([d[i], d[i + 1], d[i + 2]]);
+    px.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
+    const m = px[Math.floor(px.length * 0.6)];
+    if (m) return { color: `rgb(${m})`, w: Math.min(80, Math.max(40, (r - l) / 2)) };
+  } catch (e) { /* 取不到就用默认肤色 */ }
+  return { color: '#d9b59b', w: 55 };
+}
 const headKey = (f) => (f && f.head ? `head_${f.head}_${f.v || 0}` : null);
 const headImg = (f) => (f && f.head ? IMG[`head_${f.head}_${f.v || 0}`] : null);
 
@@ -181,6 +195,7 @@ export function loadSoulAssets(base = './assets/souls/') {
 // 立绘坐标（512×1024 画布）：颈部中心约在 (256, 140)
 const NECK_Y = 140;
 const HEAD_SCALE = 0.47;
+const HEADROOM = 16;
 
 /** 3D 立绘贴图（512×1024）。opts: { job, reveal, tell, variant } */
 export function drawSoulTexture(canvas, f, { job = null, reveal = null, tell = null, variant = 0 } = {}) {
@@ -189,37 +204,45 @@ export function drawSoulTexture(canvas, f, { job = null, reveal = null, tell = n
   const W = canvas.width, H = canvas.height;
   const off = soulScratch(W, H), o = off.getContext('2d');
   o.clearRect(0, 0, W, H);
-  // 1) 身体
-  o.drawImage(body, 0, 0, W, H);
+  o.save(); o.translate(0, HEADROOM);   // 整个人下移一点，给高帽子留出位置
   // 罗刹鸟原形图未到位时，先借画皮妖原形顶上
   const sfx = variant % 2 ? '2' : '1';
   const rKey = reveal && (IMG[reveal + sfx] ? reveal : reveal === 'luosha' ? 'huapi' : reveal);
   const revealImg = reveal && IMG[rKey + sfx];
   const head = revealImg || headImg(f);
   if (head) {
-    // 2) 头像盖在身体上，脖子下缘渐隐，和衣领融在一起
+    // 叠放次序：领子里衬 → 脖颈 → 头 → 衣服。衣服图的领口是挖空的，脖子从领口里露出来
     const sc = HEAD_SCALE;
     const neckBottom = NECK[revealImg ? rKey + sfx : headKey(f)] || 465;  // 512 图里脖子下缘
-    const x = 256 - 256 * sc, y = NECK_Y + 30 - neckBottom * sc;
-    const hc = soulScratch2(512, 512), h = hc.getContext('2d');
+    const x = 256 - 256 * sc, y = NECK_Y + 16 - neckBottom * sc;
+    const cut = neckBottom - 9;                      // 切掉脖子下缘那圈描边
+    const hc = soulScratch2(512, 512), h = hc.getContext('2d', { willReadFrequently: true });
     h.clearRect(0, 0, 512, 512);
     h.drawImage(head, 0, 0, 512, 512);
+    const skin = neckColor(h, cut - 8);
+    h.clearRect(0, cut, 512, 512 - cut);
+    // 下缘渐隐到脖颈的肤色里，胡须、双下巴不会齐齐切断
     h.globalCompositeOperation = 'destination-out';
-    const fade = h.createLinearGradient(0, neckBottom - 10, 0, neckBottom);
+    const fade = h.createLinearGradient(0, cut - 20, 0, cut);
     fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
-    h.fillStyle = fade; h.fillRect(0, neckBottom - 10, 512, 512);
+    h.fillStyle = fade; h.fillRect(0, cut - 20, 512, 20);
     h.globalCompositeOperation = 'source-over';
-    // 衣领处一点阴影
-    o.save();
-    const sh = o.createRadialGradient(256, NECK_Y + 6, 4, 256, NECK_Y + 6, 46);
-    sh.addColorStop(0, 'rgba(80,45,40,0.16)'); sh.addColorStop(1, 'rgba(20,18,16,0)');
-    o.globalCompositeOperation = 'source-atop'; o.fillStyle = sh; o.fillRect(200, NECK_Y - 20, 112, 70);
-    o.restore();
+    const poly = (pts, fill) => { o.fillStyle = fill; o.beginPath(); pts.forEach(([a, b], i) => (i ? o.lineTo(a, b) : o.moveTo(a, b))); o.closePath(); o.fill(); };
+    poly([[226, 138], [288, 138], [284, 158], [264, 178], [252, 178], [230, 158]], '#3a2830');
+    const top = y + (cut - 20) * sc;
+    poly([[256 - skin.w * sc, top], [256 + skin.w * sc, top], [290, 178], [222, 178]], skin.color);
     o.drawImage(hc, x, y, 512 * sc, 512 * sc);
+    // 下巴投在脖子上的影子，越往领口里越暗
+    o.save(); o.globalCompositeOperation = 'source-atop';
+    const sh = o.createLinearGradient(0, top - 14, 0, 176);
+    sh.addColorStop(0, 'rgba(120,60,50,0)'); sh.addColorStop(1, 'rgba(90,40,40,0.34)');
+    o.fillStyle = sh; o.fillRect(222, top - 14, 70, 60); o.restore();
+    o.drawImage(body, 0, 0, W, H);
     if (!revealImg && tell === 'seam' && IMG.seam) {
       o.globalAlpha = 0.85; o.drawImage(IMG.seam, 256 + 105 * sc, y + 175 * sc, 120 * sc, 120 * sc); o.globalAlpha = 1;
     }
   } else {
+    o.drawImage(body, 0, 0, W, H);
     const r = 50;
     face(o, 256, NECK_Y - r * 1.05 + 6, r, f, { ink: '#1f1c19', skin: '#cfd4cd', lw: 3, reveal });
     if (tell === 'seam' && IMG.seam) { o.globalAlpha = 0.85; o.drawImage(IMG.seam, 256 + r * 0.55, NECK_Y - r * 1.3, 56, 56); o.globalAlpha = 1; }
@@ -229,8 +252,10 @@ export function drawSoulTexture(canvas, f, { job = null, reveal = null, tell = n
   if (tell === 'tail' && IMG.tail) { o.globalAlpha = tellAlpha; o.drawImage(IMG.tail, 250, 700, 190, 190); o.globalAlpha = 1; }
   if (tell === 'hand' && IMG.hand) { o.globalAlpha = tellAlpha; o.drawImage(IMG.hand, 300, 250, 120, 120); o.globalAlpha = 1; }
   if (reveal) {   // 现原形时罩一层赭红
-    o.save(); o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(150,40,40,0.14)'; o.fillRect(0, 0, W, H); o.restore();
+    o.save(); o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(150,40,40,0.14)'; o.fillRect(0, -HEADROOM, W, H); o.restore();
   }
+
+  o.restore();
 
   // 4) 画到正式画布上
   const ctx = canvas.getContext('2d');

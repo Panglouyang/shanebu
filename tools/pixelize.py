@@ -10,7 +10,7 @@ H = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(H, '..', 'art-source', 'painted')
 DST = os.path.join(H, '..', 'public', 'assets')
 
-# 与 src/palette.js 保持一致
+# 旧版像素画风的 15 色
 PALETTE = ['#0b0f0d', '#16211c', '#22332a', '#35503f', '#4f7358', '#7fa07a', '#b9c79f',
            '#d8c79b', '#a89363', '#6e5a3a', '#3a2a1c', '#5e1f17', '#a23a25', '#d9552c', '#f0a04a']
 PAL = np.array([[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in PALETTE], dtype=np.float32)

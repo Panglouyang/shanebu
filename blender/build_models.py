@@ -462,7 +462,7 @@ def mirror_face(name, m, r=0.5, octa=False):
 
 
 def mingjing(m):
-    """冥镜：圆铜镜立在木座上，镜面冷青。"""
+    """明镜：圆铜镜立在木座上，镜面冷青。"""
     face = mirror_face('mj', m)
     face.append(assign(torus('mj_inner', 0.36, 0.012, loc=(0, 0, 0.04)), m['bronze_dark']))
     orient(face, rx=78, lift=0.62)
@@ -580,7 +580,7 @@ def tianping(m):
 
 
 def panguan(m):
-    """判官笔：朱红杆大笔，笔尖饱蘸朱砂，斜搁在笔架上。"""
+    """显墨笔：朱红杆大笔，笔尖饱蘸朱砂，斜搁在笔架上。"""
     o = []
     for i, (x, h) in enumerate([(-0.3, 0.2), (0, 0.3), (0.3, 0.2)]):
         o.append(assign(cyl(f'hill{i}', 0.12, h, loc=(x, 0, h / 2), r2=0.03, verts=24), m['stone']))

@@ -1,54 +1,61 @@
 # 善恶簿
 
-国风志怪题材的身份辨识游戏，玩法类似 *Papers, Please*：你是被勾魂票一字之误勾进地府的县衙文书周文书，暂代第十殿判官五十日，查冥籍、比文书、审亡魂，把亡魂发落六道，同时揪出混进来的伪人，并查清前任判官的下落、善恶簿被改和自己被误勾的真相。
+国风志怪题材的身份核验游戏，玩法类似 *Papers, Please*。临安城里有一间荒了三年的志怪案馆，县衙文书周文书因传唤票上一字之误被叫来，暂代主事五十日：核对身份卷宗、比对移案文牒、听当事人陈述，把每一宗案卷归进该去的卷柜，同时认出混进来的异客，并查清前任主事的下落、善恶簿被改和自己被误传的真相。
 
 - 试玩：https://claude.ai/artifact/VVhSkQSjARCLaSDdgnESW6
 - 玩法与剧情说明：https://claude.ai/artifact/7cSGFGxThRPfZunRLP8cnL
+- 概念图：[`concept/`](concept/)
 
 ## 运行
 
 ```bash
 npm install
 npm run dev        # 本地开发，浏览器打开终端里的地址
-npm test           # 可解性测试：模拟上万个亡魂，保证每个伪人都查得出
+npm test           # 可解性测试：模拟上万位来客，保证每个异客都查得出
 npm run build      # 打包到 dist/，可直接上传 itch.io（选 HTML、在浏览器中运行）
 ```
+
+自动通关测试（走完五十天的书信、结算、夜间事件、案具铺和终卷，查报错、缺图、旧词、弹窗溢出）：先 `npx vite preview --port 4173`，再 `node tests/playthrough.mjs`。
 
 调试参数（加在网址后面）：
 
 | 参数 | 作用 |
 | --- | --- |
-| `?day=33` | 从第 33 天开局（冥币给 400） |
+| `?day=33` | 从第 33 天开局（俸禄给 400） |
 | `?shift=60` | 一炷香只有 60 秒 |
-| `?force=huapi` | 当天第一个亡魂是指定伪人（maoming / huapi / weizao / jingguai / luosha / normal） |
-| `?items=1` | 8 件法宝各给一件 |
+| `?force=huapi` | 当天第一位来客是指定类型（maoming / huapi / weizao / jingguai / luosha / normal） |
+| `?items=1` | 8 件案具各给一件 |
 | `?story=pages=2,goldInk,truth` | 预设剧情标记（字段见 `src/story.js` 的 `newStory`） |
+| `?debug=1` | 把内部状态挂到 `window.dbg`，截图和自动测试用 |
 
 ## 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
-| `src/main.js` | 主流程：开堂、审问、比对、法宝、下判、退堂结算、夜间法宝阁、结局、判官手册 |
-| `src/souls.js` | 亡魂生成：身份、文书、供词、五种伪人、改簿；规则上的正确裁决；字段比对 |
-| `src/data.js` | 静态数据：姓名、籍贯、死因、职业、规程、日规、法宝 |
-| `src/story.js` | 剧情：五十日书信、剧情亡魂、夜间事件、终审与结局 |
-| `src/scene.js` | three.js 场景：大殿、亡魂立绘、溶解与粒子、像素化后处理 |
-| `src/portrait.js` | 冥籍画像与亡魂立绘的绘制（头像 + 身体拼装） |
+| `src/main.js` | 主流程：开馆、问询、比对、案具、归卷、结算、归档查阅、案具铺、结局、主事手册 |
+| `src/souls.js` | 来客生成：身份、文书、供词、五种异客、改簿；规则上的正确归卷；字段比对 |
+| `src/data.js` | 静态数据：姓名、籍贯、案由、职业、规程、日规、案具、古籍 |
+| `src/story.js` | 剧情：五十日书信、剧情人物、夜间事件、终卷与结局 |
+| `src/codex.js` | 志怪典藏馆 |
+| `src/scene.js` | three.js 场景：案馆背景、当事人立绘、进出场 |
+| `src/portrait.js` | 卷宗画像与立绘的绘制（头像 + 身体拼装） |
 | `src/props.js` | 案上道具：香炉（香即倒计时）、笔砚、善恶簿 |
 | `src/audio.js` | WebAudio 合成的音效与古琴配乐 |
-| `src/palette.js` | 全游戏统一的 15 色调色板与抖动 |
-| `src/style.css` | 全部界面样式 |
-| `tests/souls.test.mjs` | 可解性测试 |
-| `blender/` | 道具与法宝的 Blender 建模渲染脚本 |
-| `tools/pixelize.py` | 把原画转成 15 色像素画 |
-| `ART_SPEC.md`、`art-kit/` | 美术规格和给 Codex / GPT 的提示词 |
+| `src/style.css`、`src/theme.css` | 布局样式；案馆主题（后者覆盖前者） |
+| `tests/` | 可解性测试、自动通关测试 |
+| `tools/art/` | 场景、案具、道具、古籍插图的绘制脚本（SVG → webp）和字体子集 |
+| `tools/celshade.py` | 把 `art-source/souls_v1/` 的人物原画转成平涂描线风 |
+| `tools/concept.mjs` | 摆好场面，从游戏里截概念图 |
+| `tools/artifact_page.py` | 打包试玩链接用的页面 |
+| `blender/` | 早期道具建模脚本，现在不用 |
+| `ART_SPEC.md`、`art-kit/` | 美术规格和给 GPT 的提示词 |
 
-## 恢复说明
+改了游戏文字之后要重跑 `python tools/art/fonts.py 字体目录`，否则新出现的字会显示成系统字体。
 
-2026 年 12 月，开发用的云端机器被回收，当时代码尚未推到 GitHub。这份仓库是从试玩链接的发布版和开发记录恢复出来的：
+## 用词约定
 
-- `main.js`、`souls.js`、`data.js`、`story.js`、`props.js`、`palette.js`、测试和 Blender、像素化脚本：按开发记录逐步重放还原，与发布版逐字比对一致，注释完整。
-- `scene.js`、`portrait.js`、`audio.js`：从发布版打包代码手工还原，逻辑与发布版一致，注释为重写。
-- `style.css`：取自发布版，原注释已丢失。
-- `public/assets/` 里的图都是发布版用的像素画。像素化之前的水墨原画（`art-source/`）没能恢复，原图在当初发来的 `assets-webp.zip`、`scene-hires.zip` 里；`tools/pixelize.py` 需要它们放在 `art-source/painted/` 下才能重新生成。
-- Blender 脚本用的中文字体 `blender/NotoSerifSC-Bold.otf` 没有放进仓库，可用环境变量 `SHANEBU_FONT` 指向任意中文 OTF/TTF。
+背景是人间的志怪案馆，全篇不用阴曹地府一类的说法。常用词：主事、案馆、当事人、异客、身份卷宗、移案文牒、案由、约期、归卷、闭馆、案具、俸禄、口碑。
+
+## 字体
+
+霞鹜文楷、马善政楷体，均为 SIL OFL 授权，仓库里只放了用到的字的子集。

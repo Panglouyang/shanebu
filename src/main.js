@@ -796,7 +796,7 @@ function endShift() {
     <div class="ledger">
       <div class="ledger-page">
         ${row('准', '核验准确率', `${R.length ? Math.round(correct.length / R.length * 100) : 100}%`, R.length && correct.length / R.length < 0.8)}
-        ${row('卷', '审结案卷', `${R.length} / ${D.souls.length}`, eff < 0.6)}
+        ${row('卷', '理结案卷', `${R.length} / ${D.souls.length}`, eff < 0.6)}
         ${row('异', '识破异客', `${caught} 名`)}
         ${released ? row('漏', '放走异客', `${released} 名`, true) : ''}
         ${wrongN ? row('误', '误断', `${wrongN} 件`, true) : ''}

@@ -615,7 +615,7 @@ canvas.portrait.sel,
   color: var(--red);
 }
 #three {
-  background: #0b0e10 url(/assets/scene/hall_far.webp) center 30% / cover no-repeat;
+  background: #0b0e10 none center 30% / cover no-repeat;
   right: var(--side-w);
 }
 #pillars {
@@ -626,33 +626,33 @@ canvas.portrait.sel,
   bottom: 0;
   z-index: 1;
   pointer-events: none;
-  background: url(/assets/scene/hall_pillars.webp) center top / 100% 100% no-repeat;
+  background: none center top / 100% 100% no-repeat;
 }
 .doc {
   background: var(--paper) center / cover no-repeat;
   box-shadow: 0 8px 24px #000a;
 }
 .doc[data-paper="register"] {
-  background-image: url(/assets/ui/paper_register.webp);
+  background-image: none;
 }
 .doc[data-paper="ledger"] {
-  background-image: url(/assets/ui/paper_ledger.webp);
+  background-image: none;
 }
 .doc[data-paper="transfer"] {
-  background-image: url(/assets/ui/paper_transfer.webp);
+  background-image: none;
 }
 #edict {
-  background: var(--paper) url(/assets/ui/paper_transfer.webp) center / cover;
+  background: var(--paper) none center / cover;
 }
 .modal-card.verdict-card {
-  background: url(/assets/ui/verdict_scroll.webp) center / 100% 100% no-repeat;
+  background: none center / 100% 100% no-repeat;
   border: none;
   box-shadow: none;
   width: min(860px, 96vw);
   padding: 34px 9% 30px;
 }
 #modal[data-skin="title"] {
-  background: #000 url(/assets/scene/title_bg.webp) center / cover no-repeat;
+  background: #000 none center / cover no-repeat;
   align-items: flex-end;
 }
 #modal[data-skin="title"] .modal-card {
@@ -669,7 +669,7 @@ canvas.portrait.sel,
 #modal[data-skin="night"] {
   background:
     linear-gradient(#0007, #000b),
-    url(/assets/scene/night_scroll.webp) center / cover no-repeat;
+    none center / cover no-repeat;
 }
 .btn .icon {
   width: 20px;
@@ -697,7 +697,7 @@ canvas.portrait.sel,
   gap: 12px;
   background:
     linear-gradient(90deg, #0a0706f2, #15100df0 30%, #120d0bf2),
-    url(/assets/scene/desk_top.webp) center / cover;
+    none center / cover;
   border-left: none;
   box-shadow:
     inset 3px 0 #2a1a12,
@@ -778,7 +778,7 @@ canvas.portrait.sel,
   letter-spacing: 3px;
   color: #2a1d14;
   cursor: pointer;
-  background: #e8d9b5 url(/assets/ui/paper_register.webp) center / cover;
+  background: #e8d9b5 none center / cover;
   border: 1px solid #6a4a2a;
   border-radius: 3px;
   box-shadow:
@@ -830,7 +830,7 @@ canvas.portrait.sel,
   line-height: 1.75;
   border-radius: 2px;
   color: #2a1d14;
-  background: #e4d3ab url(/assets/ui/paper_transfer.webp) center / cover;
+  background: #e4d3ab none center / cover;
   box-shadow:
     inset 0 0 30px #8a6a3a66,
     0 0 0 1px #5a3e24,
@@ -1080,7 +1080,7 @@ canvas.portrait.sel,
     linear-gradient(#0000 0, #0000 14px, #0007 15px, #0000 40px),
     radial-gradient(ellipse 70% 120% at 50% 0%, #ffb0601a, #0000 70%),
     linear-gradient(#0000 55%, #000a),
-    url(/assets/scene/desk_top.webp) center / cover;
+    none center / cover;
   box-shadow:
     0 -2px #d8b25a55,
     0 -6px #1a0d07,
@@ -1132,7 +1132,7 @@ canvas.portrait.sel,
   padding: 14px 16px 12px;
   border: none;
   border-radius: 2px;
-  background: #eadcbc url(/assets/ui/paper_register.webp) center / cover;
+  background: #eadcbc none center / cover;
   box-shadow:
     0 10px 26px #000b,
     inset 0 0 0 1px #8a6a4255;
@@ -1151,7 +1151,7 @@ canvas.portrait.sel,
   font-size: 14px;
   line-height: 1.75;
   color: #231a12;
-  background: #eadcbc url(/assets/ui/paper_register.webp) center / cover !important;
+  background: #eadcbc none center / cover !important;
   box-shadow:
     0 1px #fff6,
     0 12px 26px #000c,
@@ -1183,7 +1183,7 @@ canvas.portrait.sel,
 }
 .doc[data-paper="ledger"] {
   background-image: repeating-linear-gradient(90deg, #0000 0, #0000 27px, #9a1f141a 27px, #9a1f141a 28px),
-    url(/assets/ui/paper_register.webp) !important;
+    none !important;
   background-size: auto, cover !important;
 }
 .doc[data-paper="transfer"] h4 {
@@ -1595,20 +1595,20 @@ canvas.portrait.sel,
   --red: var(--cinnabar); --red-2: var(--ember); --text: var(--mist); --quiet: var(--sage);
   --side-w: 380px;
   --serif: "Noto Serif SC", "Songti SC", "SimSun", serif;
-  --tex-paper: url(/assets/ui/paper_tex.png);
-  --tex-panel: url(/assets/ui/panel_tex.png);
+  --tex-paper: none;
+  --tex-panel: none;
 }
 html, body { font-family: var(--serif); background: var(--ink); color: var(--text); }
 
 /* ---------- 通用部件 ---------- */
 /* 旧纸 + 四角回纹双线框 */
 .frame-paper, .doc, #edict, #transcript, .modal-card, .qbtn, .verdict-grid button, .shop-tag, .codex-card, .ledger-page {
-  border: 14px solid transparent; border-image: url(/assets/ui/frame_paper.svg) 32 stretch;
+  border: 14px solid transparent; border-image: none 32 stretch;
   background: var(--paper) var(--tex-paper); color: var(--ink);
 }
 /* 墨绿面板 + 金线框 */
 .frame-gold, .hud-stat, .hud-day, #side, .slot, #clues, .npc, .codex-thumb, .shop-detail .pic {
-  border: 12px solid transparent; border-image: url(/assets/ui/frame_gold.svg) 32 stretch;
+  border: 12px solid transparent; border-image: none 32 stretch;
   background: var(--ink2) var(--tex-panel);
 }
 /* 朱漆匾额：标题 */
@@ -1633,7 +1633,7 @@ html, body { font-family: var(--serif); background: var(--ink); color: var(--tex
 #three { right: var(--side-w); bottom: 44%; background: var(--ink); }
 #pillars { bottom: 44%; }
 #vignette { display: none; }
-#deskbg { background: linear-gradient(#0000 55%, #000b), url(/assets/scene/desk_top.webp) center / 1024px auto; border-top: 4px solid #000; box-shadow: none; }
+#deskbg { background: linear-gradient(#0000 55%, #000b), none center / 1024px auto; border-top: 4px solid #000; box-shadow: none; }
 #deskbg::before { height: 12px; background: linear-gradient(#4a3420, #2a1a0e); border-bottom: 2px solid #000; border-top: 1px solid var(--gold); }
 
 /* 顶栏 */
@@ -1675,7 +1675,7 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
   background: #0d1210dd; border: 1px solid var(--gold); box-shadow: 0 0 0 3px #0d121099; cursor: pointer; }
 #look-btn::before { content: '◈ '; color: var(--ember); }
 
-/* 亡魂说话的气泡 */
+/* 当事人说话的气泡 */
 #bubble { position: absolute; z-index: 4; max-width: 300px; padding: 8px 14px; font-size: 15px; line-height: 1.6; color: var(--paper);
   background: #0d1210e6; border: 1px solid var(--gold); box-shadow: 0 0 0 3px #0d121088, 0 6px 16px #000a;
   pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -1736,7 +1736,7 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
 /* ---------- 提示 ---------- */
 .toast { font-family: var(--serif); background: #0d1210ee; border: 1px solid var(--gold); color: var(--paper); font-size: 15px; border-radius: 0; box-shadow: 0 0 0 3px #0d121099; }
 .toast.bad { border-color: var(--ember); color: #ffc9b0; } .toast.good { border-color: var(--jade); color: var(--mist); }
-.toast.warn { border: 14px solid transparent; border-image: url(/assets/ui/frame_paper.svg) 32 stretch; background: var(--paper) var(--tex-paper); color: var(--ink); }
+.toast.warn { border: 14px solid transparent; border-image: none 32 stretch; background: var(--paper) var(--tex-paper); color: var(--ink); }
 .toast.warn b { color: var(--cinnabar); }
 
 /* ---------- 弹窗 ---------- */
@@ -1755,19 +1755,19 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
 .npc { padding: 0; min-height: 150px; }
 .npc .npc-seal { background: var(--lacquer); color: var(--gold2); border: 1px solid var(--gold); }
 .npc.missing .npc-seal { font-size: 22px; font-weight: 900; }
-#modal[data-skin=night] { background: linear-gradient(#0d1210aa, #0d1210dd), url(/assets/scene/night_scroll.webp) center / cover no-repeat; }
-#modal[data-skin=title] { background: var(--ink) url(/assets/scene/title_bg.webp) center / cover no-repeat; }
-#modal[data-skin=title] .modal-card { border-image: url(/assets/ui/frame_gold.svg) 32 stretch; background: #0d1210dd var(--tex-panel); color: var(--paper); margin-bottom: 8vh; }
+#modal[data-skin=night] { background: linear-gradient(#0d1210aa, #0d1210dd), none center / cover no-repeat; }
+#modal[data-skin=title] { background: var(--ink) none center / cover no-repeat; }
+#modal[data-skin=title] .modal-card { border-image: none 32 stretch; background: #0d1210dd var(--tex-panel); color: var(--paper); margin-bottom: 8vh; }
 .title-screen .big { font-size: 78px; font-weight: 900; letter-spacing: 20px; color: var(--gold2); text-shadow: 0 0 0 transparent, 0 3px 0 var(--lacquer); }
 .title-screen .sub { color: var(--mist); }
 #modal[data-skin=title] .title-help { color: var(--sage); }
 
 /* 判书 */
-.modal-card.verdict-card { width: min(760px, 94vw); padding: 12px 20px; background: var(--paper) var(--tex-paper); border-image: url(/assets/ui/frame_paper.svg) 32 stretch; }
+.modal-card.verdict-card { width: min(760px, 94vw); padding: 12px 20px; background: var(--paper) var(--tex-paper); border-image: none 32 stretch; }
 .verdict-grid { gap: 6px; }
 .verdict-grid button { font-family: var(--serif); font-size: 22px; font-weight: 900; letter-spacing: 6px; padding: 4px; }
 .verdict-grid button:hover:not(:disabled) { color: var(--cinnabar); }
-.verdict-grid button.sel { border-image: url(/assets/ui/frame_gold.svg) 32 stretch; background: linear-gradient(#8a2a1a, #5a1a12); color: var(--gold2); }
+.verdict-grid button.sel { border-image: none 32 stretch; background: linear-gradient(#8a2a1a, #5a1a12); color: var(--gold2); }
 .verdict-grid button.sel small { color: var(--gold2); }
 .verdict-grid button small { font-size: 12px; font-weight: 400; color: var(--paper-edge); letter-spacing: 0; }
 .stamp { border: 6px double var(--cinnabar); color: var(--cinnabar); font-weight: 900; background: #d6c59acc; }
@@ -1775,7 +1775,7 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
 /* 观其形貌面板 */
 .inspect { display: flex; gap: 18px; justify-content: center; }
 .inspect figure { margin: 0; text-align: center; }
-.inspect canvas { width: 300px; height: 360px; border: 12px solid transparent; border-image: url(/assets/ui/frame_gold.svg) 32 stretch; background: var(--ink2); box-sizing: content-box; }
+.inspect canvas { width: 300px; height: 360px; border: 12px solid transparent; border-image: none 32 stretch; background: var(--ink2); box-sizing: content-box; }
 .inspect figcaption { font-weight: 900; color: var(--umber); margin-top: 2px; letter-spacing: 6px; font-size: 18px; }
 .inspect-hint { text-align: center; color: var(--paper-edge); }
 
@@ -1820,7 +1820,7 @@ body.comparing .field, body.comparing .field-chip, body.comparing canvas.portrai
 .shop-tag img { display: block; width: 56px; height: 56px; margin: 2px auto; object-fit: contain; }
 .shop-tag .art-glyph { margin: 8px auto; width: 44px; height: 44px; }
 .shop-tag small { display: block; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--paper-edge); }
-.shop-tag.sel { border-image: url(/assets/ui/frame_gold.svg) 32 stretch; box-shadow: 0 0 0 2px var(--ember), 0 0 18px #e0622d88; }
+.shop-tag.sel { border-image: none 32 stretch; box-shadow: 0 0 0 2px var(--ember), 0 0 18px #e0622d88; }
 .shop-tag.locked { opacity: .45; cursor: default; }
 .shop-detail { padding: 8px 12px; }
 .shop-detail h3 { text-align: center; font-size: 22px; font-weight: 900; letter-spacing: 8px; color: var(--ink); margin: 0 0 8px; }

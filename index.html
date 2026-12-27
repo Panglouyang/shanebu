@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>善恶簿</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" href="./src/theme.css" />
 </head>
 <body>
   <div id="app">
@@ -17,15 +16,15 @@
 
     <header id="hud">
       <div class="hud-day" id="hud-day">第一日</div>
-      <div class="hud-stat" title="阴寿：归零即失败"><span>阴寿</span><b id="hud-life">60</b></div>
-      <div class="hud-stat" title="冥币：买法宝、发灵差薪资"><span>冥币</span><b id="hud-money">100</b></div>
-      <div class="hud-stat" title="百姓信仰"><span>信仰</span><b id="hud-faith">500</b></div>
-      <div class="hud-stat" title="一炷香燃尽即退堂"><span>香</span><b id="hud-time">6:00</b></div>
-      <div class="hud-stat"><span>候审</span><b id="hud-queue">0</b></div>
+      <div class="hud-stat" title="存续：归零即闭馆"><span>存续</span><b id="hud-life">60</b></div>
+      <div class="hud-stat" title="俸禄：买案具、发馆役薪资"><span>俸禄</span><b id="hud-money">100</b></div>
+      <div class="hud-stat" title="民间口碑"><span>口碑</span><b id="hud-faith">500</b></div>
+      <div class="hud-stat" title="一炷香燃尽即闭馆"><span id="hud-hour">辰时</span><b id="hud-time">6:00</b></div>
+      <div class="hud-stat"><span>候见</span><b id="hud-queue">0</b></div>
       <div class="hud-spacer"></div>
       <button class="btn ghost" id="btn-sound" title="切换声音（M）">声 · 全开</button>
       <button class="btn ghost" id="btn-codex">志怪典藏 <kbd>K</kbd></button>
-      <button class="btn ghost" id="btn-handbook">判官手册 <kbd>H</kbd></button>
+      <button class="btn ghost" id="btn-handbook">主事手册 <kbd>H</kbd></button>
     </header>
 
     <div id="edict" class="paper"></div>
@@ -37,7 +36,7 @@
 
     <aside id="side">
       <div class="side-block">
-        <div class="side-title">审问 <small id="q-left"></small></div>
+        <div class="side-title">问询 <small id="q-left"></small></div>
         <div id="questions" class="q-row"></div>
       </div>
       <div class="side-block grow">
@@ -49,12 +48,12 @@
         <ul id="clues"></ul>
       </div>
       <div class="side-block">
-        <div class="side-title">法宝</div>
+        <div class="side-title">案具</div>
         <div id="artifacts" class="q-row"></div>
       </div>
       <div class="side-actions">
         <button class="btn" id="btn-compare">比对 <kbd>空格</kbd></button>
-        <button class="btn primary" id="btn-verdict">下判 <kbd>J</kbd></button>
+        <button class="btn primary" id="btn-verdict">归卷 <kbd>J</kbd></button>
       </div>
     </aside>
 

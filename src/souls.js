@@ -1,7 +1,7 @@
-// 亡魂生成与“真相”判定
+// 当事人生成与“真相”判定
 import {
   SURNAMES, GIVEN, LOOKALIKE, COUNTIES, CAUSES, JOBS, GOOD_DEEDS, BAD_DEEDS,
-  pathByPoints, dateWord, dateNum, cn,
+  HOLD, RELEASE, DETAIN, pathByPoints, dateWord, dateNum, cn,
 } from './data.js';
 
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -73,13 +73,13 @@ function deedsFor(p) {
 }
 
 const CAUSE_TALK = {
-  寿终正寝: '老来睡下，便再没醒来。',
-  病故: '染了痨病，拖了一冬。',
-  疫病: '城里起了瘟疫，一家都没躲过。',
-  溺水: '过河时船翻了，没能上岸。',
-  坠马: '赶路时马受了惊，摔下来便不省人事。',
-  刀兵: '乱兵过境，被一刀砍倒。',
-  火厄: '夜里走了水，没能逃出来。',
+  到期核卷: '约期到了，照例来馆里核一次卷。',
+  旧事申说: '有桩旧事压在心里多年，想来馆里说个明白。',
+  迁籍立卷: '举家搬了地方，来馆里重新立个卷。',
+  落水遇异: '过河时船翻了，水底下有东西托着小人的脚，把小人送上了岸。',
+  山行遇异: '夜里赶山路，听见有人喊小人的名字，回头却只见一双绿眼睛。',
+  兵乱失籍: '乱兵过境，家里的文书都烧了，只逃出一个人来。',
+  宅中失火: '夜里宅子走了水，救火时分明看见梁上坐着个穿红衣的。',
 };
 
 // 字段：{ key, label, text, topic, cmp }
@@ -91,15 +91,15 @@ const meritOfDeed = (d) => (GOOD_DEEDS.includes(d) ? 'good' : 'bad');
 export function buildDocs(s, opt) {
   const docs = {};
   docs.register = {
-    title: '冥籍', fields: [
+    title: '身份卷宗', fields: [
       F('register.name', '姓名', s.regName, 'name', s.regName),
       F('register.sex', '性别', s.sex === 'm' ? '男' : '女'),
       F('register.hometown', '籍贯', s.hometown + '县', 'hometown', s.hometown),
-      F('register.job', '生前', s.job, 'job', s.job),
-      F('register.age', '享年', cn(s.age), 'age', s.age),
-      F('register.yangshou', '阳寿', cn(s.yangshou)),
-      F('register.cause', '死因', s.cause, 'cause', s.cause),
-      F('register.death', '卒日', dateWord(s.deathDate), 'date', { n: dateNum(s.deathDate), role: 'death' }),
+      F('register.job', '营生', s.job, 'job', s.job),
+      F('register.age', '年岁', cn(s.age), 'age', s.age),
+      F('register.yangshou', '约期', cn(s.yangshou)),
+      F('register.cause', '案由', s.cause, 'cause', s.cause),
+      F('register.death', '立案', dateWord(s.deathDate), 'date', { n: dateNum(s.deathDate), role: 'death' }),
     ],
     portrait: s.regFace,
   };
@@ -114,16 +114,16 @@ export function buildDocs(s, opt) {
   };
   if (opt.transfer) {
     docs.transfer = {
-      title: '城隍移交文书', fields: [
-        F('transfer.name', '亡者', s.transferName, 'name', s.transferName),
+      title: '移案文牒', fields: [
+        F('transfer.name', '姓名', s.transferName, 'name', s.transferName),
         F('transfer.hometown', '籍贯', s.hometown + '县', 'hometown', s.hometown),
-        F('transfer.date', '移交日', dateWord(s.transferDate), 'date', { n: dateNum(s.transferDate), role: 'transfer' }),
-        F('transfer.seal', '印', s.sealCounty + '县城隍之印', 'hometown', s.sealCounty),
+        F('transfer.date', '移案', dateWord(s.transferDate), 'date', { n: dateNum(s.transferDate), role: 'transfer' }),
+        F('transfer.seal', '印', s.sealCounty + '县之印', 'hometown', s.sealCounty),
       ],
-      seal: s.sealCounty + '县\n城隍印',
+      seal: s.sealCounty + '县\n之印',
     };
   }
-  if (opt.shuifu) docs.shuifu = { title: '水府移交文书', fields: [F('shuifu.name', '溺亡者', s.regName, 'name', s.regName), F('shuifu.water', '水域', s.hometown + '江段'), F('shuifu.seal', '印', '水府龙君印')], seal: '水府\n龙君' };
+  if (opt.shuifu) docs.shuifu = { title: '水驿文书', fields: [F('shuifu.name', '落水者', s.regName, 'name', s.regName), F('shuifu.water', '水域', s.hometown + '江段'), F('shuifu.seal', '印', '江段水驿印')], seal: '水驿\n之印' };
   if (opt.shicheng) docs.shicheng = { title: '师承路引', fields: [F('shicheng.name', '修行者', s.regName, 'name', s.regName), F('shicheng.sect', '宗门', s.job === '僧人' ? '临济宗' : '正一道'), F('shicheng.master', '师承', pick(SURNAMES) + (s.job === '僧人' ? '慧明禅师' : '玄真道长'))], seal: '宗门\n印信' };
   if (opt.yaofang) docs.yaofang = { title: '药方存根', fields: [F('yaofang.name', '医者', s.regName, 'name', s.regName), F('yaofang.patient', '病患', makeName()), F('yaofang.recipe', '药方', pick(['麻黄汤', '小柴胡汤', '四君子汤', '六味地黄丸']))], seal: '药铺\n存根' };
   return docs;
@@ -131,24 +131,25 @@ export function buildDocs(s, opt) {
 
 export function buildAnswers(s) {
   const a = {};
+  const me = s.sex === 'f' ? (s.age >= 25 ? '民妇' : '小女子') : '小人';
   const home = s.kind === 'huapi' && s.wrong.includes('hometown') ? otherCounty(s.hometown) : s.hometown;
-  a.hometown = { q: '问籍贯', text: `小人${home}县人氏。`, field: F('answer.hometown', '供称籍贯', home + '县', 'hometown', home) };
+  a.hometown = { q: '问籍贯', text: `${me}${home}县人氏。`, field: F('answer.hometown', '供称籍贯', home + '县', 'hometown', home) };
   let age = s.age;
   if (s.kind === 'huapi' && s.wrong.includes('age')) age = Math.max(12, s.age + pick([-1, 1]) * rnd(7, 18));
   if (s.kind === 'jingguai') age = rnd(280, 520);
-  const ageText = s.kind === 'jingguai' ? `小……小人活了${cn(age)}来岁……不，是${cn(s.age)}！` : `小人享年${cn(age)}。`;
+  const ageText = s.kind === 'jingguai' ? `${me[0]}……${me}活了${cn(age)}来岁……不，是${cn(s.age)}！` : `${me}今年${cn(age)}。`;
   a.age = { q: '问年岁', text: ageText, field: F('answer.age', '供称年岁', cn(age), 'age', age) };
   let cause = s.cause;
   if ((s.kind === 'huapi' && s.wrong.includes('cause')) || s.kind === 'jingguai') cause = pick(Object.keys(CAUSE_TALK).filter((c) => c !== s.cause));
-  a.cause = { q: '问死因', text: CAUSE_TALK[cause], field: F('answer.cause', '供称死因', cause, 'cause', cause) };
+  a.cause = { q: '问案由', text: CAUSE_TALK[cause].replaceAll('小人', me), field: F('answer.cause', '供称案由', cause, 'cause', cause) };
   // 问生平：说出生前营生和一件事迹，都能拿去比对
-  // ——营生对冥籍「生前」；事迹对善恶簿的善恶点（改簿的人会老实说出真事迹，与改过的善恶点相悖）
+  // ——营生对身份卷宗「营生」；事迹对善恶簿的善恶点（改簿的人会老实说出真事迹，与改过的善恶点相悖）
   const job = (s.kind === 'huapi' && s.wrong.includes('job')) || (s.kind === 'jingguai' && s.wrong.includes('job'))
     ? pick(JOBS.filter((j) => j.name !== s.job && j.sex === s.sex)).name : s.job;
   const deed = s.deeds[0];
   const rp = s.realPoints ?? s.points;
   const tone = rp >= 20 ? '问心无愧' : rp >= 0 ? '好事坏事都做过些' : '……也是一时糊涂';
-  const lead = s.kind === 'huapi' ? `${job}……对，小人是做${job}的。` : `小人生前做${job}营生。`;
+  const lead = s.kind === 'huapi' ? `${job}……对，${me}是个${job}。` : `${me}是个${job}。`;
   a.life = {
     q: '问生平', text: `${lead}平日${deed}，${tone}。`,
     fields: [
@@ -159,7 +160,7 @@ export function buildAnswers(s) {
   return a;
 }
 
-/** 按天数生成一个亡魂。ctx: { day, daily }；forceKind 为 'normal' 时必为寻常亡魂（剧情亡魂用） */
+/** 按天数生成一个当事人。ctx: { day, daily }；forceKind 为 'normal' 时必为寻常当事人（剧情人物用） */
 export function makeSoul(ctx, forceKind = null) {
   const plain = forceKind === 'normal';
   if (plain) forceKind = null;
@@ -170,14 +171,14 @@ export function makeSoul(ctx, forceKind = null) {
   const causeObj = chance(0.08) ? CAUSES[3] : pick(CAUSES);
   const s = {
     id: ++uid, kind: 'normal', job: job.name, sex: job.sex, hometown: pick(COUNTIES), age,
-    cause: causeObj.name, violent: causeObj.violent, wrong: [],
+    cause: causeObj.name, urgent: causeObj.urgent, wrong: [],
   };
   s.name = makeName(job.sex);
-  s.yangshou = s.violent ? age + rnd(3, 30) : age;
-  // 误勾之魂
+  s.yangshou = s.urgent ? age + rnd(3, 30) : age;
+  // 误传之人
   if (day >= 6 && !forceKind && !plain && chance(0.1)) {
-    const c = pick(CAUSES.filter((x) => !x.violent));
-    s.cause = c.name; s.violent = false; s.yangshou = age + rnd(6, 30);
+    const c = pick(CAUSES.filter((x) => !x.urgent));
+    s.cause = c.name; s.urgent = false; s.yangshou = age + rnd(6, 30);
   }
   s.deathDate = { m: rnd(1, 12), d: rnd(1, 28) };
   s.transferDate = addDays(s.deathDate, rnd(1, 7));
@@ -186,7 +187,7 @@ export function makeSoul(ctx, forceKind = null) {
   s.face = makeFace(job, age, headN);
   s.regFace = s.face; s.regName = s.name; s.ledgerName = s.name; s.transferName = s.name; s.sealCounty = s.hometown;
 
-  // 伪人
+  // 异客
   let kind = forceKind;
   if (!kind && !plain) {
     const p = day <= 1 ? 0 : day <= 6 ? 0.2 : day <= 20 ? 0.26 : 0.32;
@@ -202,7 +203,7 @@ export function makeSoul(ctx, forceKind = null) {
   let transfer = hasTransferRule && !chance(0.12);
   if (kind) {
     s.kind = kind;
-    // 外观破绽：画皮鬼耳后缝线；精怪为狐尾、枯枝手或兽形影子之一
+    // 外观破绽：画皮妖耳后缝线；精怪为狐尾、枯枝手或兽形影子之一
     if (kind === 'huapi') s.tell = 'seam';
     if (kind === 'jingguai') s.tell = pick(['tail', 'hand']);
     // 罗刹鸟：文书与供词几乎无懈可击，只有善恶簿上名字差一字，地上的影子是鸟兽形
@@ -222,20 +223,20 @@ export function makeSoul(ctx, forceKind = null) {
       }
       else s.transferName = alterName(s.name);
     }
-    // 伪人自称的阳寿与享年一致，避免与还阳混淆
-    s.yangshou = s.violent ? s.age + rnd(3, 30) : s.age;
+    // 异客自称的约期与年岁一致，避免与误传混淆
+    s.yangshou = s.urgent ? s.age + rnd(3, 30) : s.age;
   }
 
   const opt = { transfer };
-  // 水府文书、师承路引、药方存根只在第七日有日规之后出现，免得新手以为要核对它们
+  // 水驿文书、师承路引、药方存根只在第七日有日规之后出现，免得新手以为要核对它们
   const needDoc = (cond) => cond && day >= 7 && chance(0.68);
-  opt.shuifu = needDoc(s.cause === '溺水');
+  opt.shuifu = needDoc(s.cause === '落水遇异');
   opt.shicheng = needDoc(s.job === '道士' || s.job === '僧人');
   opt.yaofang = needDoc(s.job === '医者');
   // 若当天日规要求某文书，确保有一部分人缺失
   if (daily && daily.kind === 'require' && daily.applies(s) && !kind) opt[daily.doc] = chance(0.6);
 
-  // 改簿：第十六日起，少数寻常亡魂的善恶点被人改过，与所载事迹正相反
+  // 改簿：第十六日起，少数寻常当事人的善恶点被人改过，与所载事迹正相反
   if (day >= 16 && !kind && !plain && chance(0.12)) tamper(s);
 
   s.opt = opt;
@@ -246,7 +247,7 @@ export function makeSoul(ctx, forceKind = null) {
   return s;
 }
 
-/** 把一个亡魂的善恶簿改掉：raised = 恶人被改成善，lowered = 善人被改成恶 */
+/** 把一个当事人的善恶簿改掉：raised = 恶人被改成善，lowered = 善人被改成恶 */
 export function tamper(s, dir = chance(0.75) ? 'raised' : 'lowered', real = null, fake = null) {
   s.tampered = dir;
   s.realPoints = real ?? (dir === 'raised' ? rnd(-95, -30) : rnd(30, 90));
@@ -264,12 +265,12 @@ export function rebuild(s) {
 
 /** 规则上“正确”的裁决 */
 export function correctVerdict(s, ctx) {
-  if (s.kind !== 'normal') return '收押伪人';
+  if (s.kind !== 'normal') return DETAIN;
   const { day, daily, dailyValid } = ctx;
-  if (s.tampered) return '留府待审';
-  if (day >= 3 && !s.docs.transfer) return '留府待审';
-  if (daily && dailyValid && daily.kind === 'require' && daily.applies(s) && !s.docs[daily.doc]) return '留府待审';
-  if (day >= 6 && s.age < s.yangshou && !s.violent) return '放行还阳';
+  if (s.tampered) return HOLD;
+  if (day >= 3 && !s.docs.transfer) return HOLD;
+  if (daily && dailyValid && daily.kind === 'require' && daily.applies(s) && !s.docs[daily.doc]) return HOLD;
+  if (day >= 6 && s.age < s.yangshou && !s.urgent) return RELEASE;
   let p = pathByPoints(s.points);
   if (daily && dailyValid && daily.kind === 'remap' && daily.remap[p]) p = daily.remap[p];
   return p;
@@ -282,7 +283,7 @@ export function compareFields(a, b) {
     if (a.cmp.role === b.cmp.role) return { ok: false, msg: '二者无从比对。' };
     const death = a.cmp.role === 'death' ? a.cmp : b.cmp;
     const tr = a.cmp.role === 'transfer' ? a.cmp : b.cmp;
-    return tr.n < death.n ? { ok: true, msg: '移交日竟早于卒日！' } : { ok: false, msg: '日期并无矛盾。' };
+    return tr.n < death.n ? { ok: true, msg: '移案日竟早于立案日！' } : { ok: false, msg: '日期并无矛盾。' };
   }
   if (a.topic === 'merit') {
     if (a.cmp.role === b.cmp.role) return { ok: false, msg: '二者无从比对。' };
@@ -294,7 +295,7 @@ export function compareFields(a, b) {
     return JSON.stringify(a.cmp) !== JSON.stringify(b.cmp) ? { ok: true, msg: '画像与本人形貌不符！' } : { ok: false, msg: '画像与本人相符。' };
   }
   if (a.cmp !== b.cmp) {
-    const m = { name: '姓名', hometown: '籍贯', age: '年岁', cause: '死因', job: '营生' }[a.topic];
+    const m = { name: '姓名', hometown: '籍贯', age: '年岁', cause: '案由', job: '营生' }[a.topic];
     return { ok: true, msg: `${m}前后不一！` };
   }
   return { ok: false, msg: '二者相符，并无矛盾。' };

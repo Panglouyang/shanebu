@@ -1,4 +1,4 @@
-// 案上道具：香炉（香即倒计时）、笔砚（点击下判）、善恶簿本体（点击翻开判官手册）
+// 案上道具：香炉（香即倒计时）、笔砚（点击归卷）、善恶簿本体（点击翻开主事手册）
 // 有 assets/props/*.webp 时用图，没有时用下面的矢量占位
 const SVG = {
   censer: `<svg viewBox="0 0 160 130" xmlns="http://www.w3.org/2000/svg">
@@ -54,9 +54,9 @@ export class DeskProps {
     this.el = document.createElement('div');
     this.el.id = 'props';
     this.el.innerHTML = `
-      <div class="prop" id="prop-ledger" title="善恶簿 · 翻开判官手册（H）">${SVG.ledger}</div>
-      <div class="prop" id="prop-ink" title="笔砚 · 下判（J）">${SVG.inkstone}</div>
-      <div class="prop" id="prop-censer" title="香尽退堂">
+      <div class="prop" id="prop-ledger" title="善恶簿 · 翻开主事手册（H）">${SVG.ledger}</div>
+      <div class="prop" id="prop-ink" title="笔砚 · 归卷（J）">${SVG.inkstone}</div>
+      <div class="prop" id="prop-censer" title="香尽闭馆">
         <div class="incense"><i class="stick"></i><i class="ember"></i><i class="smoke s1"></i><i class="smoke s2"></i><i class="smoke s3"></i></div>
         ${SVG.censer}
         <span class="incense-time"></span>

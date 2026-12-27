@@ -31,7 +31,7 @@ class Sound {
     this.sfxBus = ctx.createGain(); this.sfxBus.connect(this.master);
     this.musicBus = ctx.createGain(); this.musicBus.connect(this.master);
     this.ambBus = ctx.createGain(); this.ambBus.connect(this.master);
-    // 大殿混响
+    // 厅堂混响
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this._impulse(3.2, 2.2);
     this.wet = ctx.createGain(); this.wet.gain.value = 0.35;
@@ -212,7 +212,7 @@ class Sound {
     });
     this._noise(t, 0.5, 'bandpass', 600, 1, 0.12, 0.003, 0.5);
   }
-  /** 亡魂飘入飘出；dark 时加一声低鸣（地狱道、收押） */
+  /** 来者进出；dark 时加一声低鸣（重恶卷、扣留） */
   _whoosh({ dark = false } = {}) {
     const t = this.ctx.currentTime;
     const f = this._noise(t, 1.0, 'bandpass', 400, 1.6, 0.6, 0.45, 0.6);
@@ -246,7 +246,7 @@ class Sound {
     this._tone(t, 104, 0.9, 0.25, 'triangle', 0.4, 0.01);
     this._noise(t, 0.15, 'lowpass', 300, 0.7, 0.4, 0.002);
   }
-  /** 冥币 */
+  /** 银钱 */
   _coin() {
     const t = this.ctx.currentTime;
     [0, 0.09].forEach((dt) => [[2093, 0.08], [3150, 0.05], [4850, 0.03]].forEach(([fq, v]) => this._tone(t + dt, fq, 0.35, v, 'sine', 0.3, 0.001)));

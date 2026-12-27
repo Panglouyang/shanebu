@@ -1,70 +1,25 @@
-// three.js 场景：判官殿、案台、香烛、亡魂
+// three.js 场景：案馆背景、案台、香烛、当事人
 // （此文件由发布版打包代码还原，注释为重写）
 import * as THREE from 'three';
 import { drawSoulTexture } from './portrait.js';
-import { PALETTE } from './palette.js';
 
-/** 殿上牌匾（金边黑漆，字由程序写） */
-function plaqueTexture(text) {
-  const W = 1024, H = 320;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  const gold = (y0, y1) => {
-    const g = x.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, '#fbe7a6'); g.addColorStop(0.45, '#c9963e'); g.addColorStop(0.55, '#8a5a1c'); g.addColorStop(1, '#e8c26a');
-    return g;
-  };
-  x.fillStyle = gold(0, H); x.fillRect(0, 0, W, H);
-  x.fillStyle = '#3a1408'; x.fillRect(14, 14, W - 28, H - 28);
-  x.fillStyle = gold(22, H - 22); x.fillRect(22, 22, W - 44, H - 44);
-  const lac = x.createLinearGradient(0, 34, 0, H - 34);
-  lac.addColorStop(0, '#2b0d07'); lac.addColorStop(0.5, '#160604'); lac.addColorStop(1, '#250a05');
-  x.fillStyle = lac; x.fillRect(34, 34, W - 68, H - 68);
-  const sheen = x.createLinearGradient(0, 34, 0, 120);
-  sheen.addColorStop(0, 'rgba(255,220,180,0.10)'); sheen.addColorStop(1, 'rgba(255,220,180,0)');
-  x.fillStyle = sheen; x.fillRect(34, 34, W - 68, 86);
-  x.strokeStyle = '#b8873a'; x.lineWidth = 2; x.strokeRect(50, 50, W - 100, H - 100);
-  // 四角回纹
-  x.lineWidth = 3;
-  [[50, 50, 1, 1], [974, 50, -1, 1], [50, 270, 1, -1], [974, 270, -1, -1]].forEach(([cx, cy, sx, sy]) => {
-    x.beginPath();
-    x.moveTo(cx + sx * 46, cy + sy * 10); x.lineTo(cx + sx * 10, cy + sy * 10); x.lineTo(cx + sx * 10, cy + sy * 46);
-    x.moveTo(cx + sx * 34, cy + sy * 22); x.lineTo(cx + sx * 22, cy + sy * 22); x.lineTo(cx + sx * 22, cy + sy * 34);
-    x.stroke();
-  });
-  x.font = '700 150px "Noto Serif SC", "Songti SC", serif';
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  const chars = [...text], step = 804 / chars.length;
-  chars.forEach((ch, i) => {
-    const px = 110 + step * (i + 0.5), py = H / 2 + 6;
-    x.fillStyle = '#000'; x.globalAlpha = 0.6; x.fillText(ch, px + 4, py + 5); x.globalAlpha = 1;
-    x.fillStyle = gold(py - 75, py + 75); x.fillText(ch, px, py);
-    x.strokeStyle = 'rgba(255,240,200,0.35)'; x.lineWidth = 1.5; x.strokeText(ch, px - 1, py - 1);
-  });
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
-
-// 像素风：亡魂凑到窗前，露出大半身（脚在窗沿以下）
-const SOUL_SCALE = 1.8, SOUL_Z = -1.7, SOUL_Y = 0.82;
-const PIXEL = 1;   // 一个像素块 = 1 个 CSS 像素（2 太糊，1 只留抖动颗粒）
+// 当事人站在案前，露出大半身（下半身被书案挡住）
+const SOUL_SCALE = 2.55, SOUL_Z = -1.7, SOUL_Y = -0.2;
 
 export class Hall {
   constructor(container) {
     this.container = container;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setClearColor(0x000000, 0);
-    renderer.setPixelRatio(1);
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 1.1;
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
     // 背景画（hall_far）在后处理里垫到画布后面，雾色取其雾气的青灰
-    scene.fog = new THREE.FogExp2('#26302f', 0.045);
     this.scene = scene;
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
@@ -75,10 +30,9 @@ export class Hall {
     scene.add(new THREE.HemisphereLight('#7f97a3', '#140c08', 0.55));
     const moon = new THREE.DirectionalLight('#8fb3c4', 0.5); moon.position.set(-3, 6, -2); scene.add(moon);
 
-    this._buildHall();
     this._buildDesk();
     this._buildSoul();
-    this._buildMist();
+    this.mist = [];
     this._buildPost();
     this.clock = new THREE.Clock();
     this.anims = [];
@@ -90,36 +44,11 @@ export class Hall {
   onResize() {
     const w = this.container.clientWidth, h = this.container.clientHeight;
     this.renderer.setSize(w, h);
-    // 像素化：场景先画到 1/PIXEL 大小的缓冲，再量化放大
-    const lw = Math.ceil(w / PIXEL), lh = Math.ceil(h / PIXEL);
+    const pr = this.renderer.getPixelRatio(), lw = Math.ceil(w * pr), lh = Math.ceil(h * pr);
     this.rt.setSize(lw, lh);
-    this.post.uniforms.uRes.value.set(lw, lh);
     this.post.uniforms.uAspect.value = w / h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-  }
-
-  _buildHall() {
-    const s = this.scene;
-    // 近处石地，往远处渐隐进背景画的地面
-    const fc = document.createElement('canvas'); fc.width = 4; fc.height = 256;
-    const fx = fc.getContext('2d'); const g = fx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,1)');
-    fx.fillStyle = g; fx.fillRect(0, 0, 4, 256);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 16), new THREE.MeshStandardMaterial({ color: '#1d2224', roughness: 0.85, metalness: 0.1, transparent: true, opacity: 0.35, alphaMap: new THREE.CanvasTexture(fc), depthWrite: false }));
-    floor.rotation.x = -Math.PI / 2; floor.position.z = -6; s.add(floor);
-    // 两侧灯笼的暖光
-    for (let i = 0; i < 3; i++) [-1, 1].forEach((side) => {
-      const l = new THREE.PointLight('#ff5a2a', 2, 6, 2); l.position.set(side * 2.6, 3, -2.5 - i * 3.2); s.add(l);
-    });
-    // 牌匾（像素风版本里暂时隐藏）
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.84), new THREE.MeshBasicMaterial({ map: plaqueTexture('善恶分明'), fog: false, toneMapped: false, transparent: true }));
-    plaque.position.set(0, 4.15, -8.5); s.add(plaque); plaque.visible = false;
-    // 字体加载后重画一次牌匾
-    if (document.fonts) document.fonts.load('700 150px "Noto Serif SC"', '善恶分明').then(() => { plaque.material.map.dispose(); plaque.material.map = plaqueTexture('善恶分明'); plaque.material.needsUpdate = true; }).catch(() => {});
-    const rope = new THREE.MeshBasicMaterial({ color: '#2a1a10', fog: false });
-    [-0.9, 0.9].forEach((x) => { const r = new THREE.Mesh(new THREE.PlaneGeometry(0.025, 1.2), rope); r.position.set(x, 5.15, -8.51); r.visible = false; s.add(r); });
-    this.plaque = plaque;
   }
 
   /** 3D 案台（现由 CSS 案台和 props.js 的道具代替，整组隐藏；香烛对象保留给动画用） */
@@ -201,23 +130,22 @@ export class Hall {
     this.soul = new THREE.Mesh(new THREE.PlaneGeometry(1.25 * SOUL_SCALE, 2.5 * SOUL_SCALE), mat);
     this.soul.position.set(0, SOUL_Y, -14);
     this.scene.add(this.soul);
-    this.soulGlow = new THREE.PointLight('#9fd4e0', 0, 3, 2);
+    this.soulGlow = new THREE.PointLight('#ffd9a0', 0, 3, 2);
     this.scene.add(this.soulGlow);
-    // 粒子池（判决离场时用）
+    // 粒子池（离场时用）
     const soft = this._softTexture();
     this.parts = [];
     for (let i = 0; i < 90; i++) {
-      const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, transparent: true, opacity: 0, depthWrite: false, fog: false }));
       p.visible = false; this.scene.add(p); this.parts.push(p);
     }
-    // 地上的影子：平常是一团软影，罗刹鸟是兽形
+    // 身后的影子：只有罗刹鸟投得出兽形
     this.shadowSoft = this._softTexture();
     this.shadowBeast = new THREE.TextureLoader().load('./assets/souls/tells/shadow_beast.webp');
     this.shadowBeast.colorSpace = THREE.SRGBColorSpace;
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: this.shadowSoft, color: '#000000', transparent: true, opacity: 0, depthWrite: false }));
-    this.shadow.rotation.x = -Math.PI / 2;
     this.scene.add(this.shadow);
-    // 远处排队的亡魂剪影
+    // 远处排队的来者剪影
     const shadeMat = new THREE.MeshBasicMaterial({ map: this.soulTex, color: '#1c2a30', transparent: true, opacity: 0.35, depthWrite: false });
     this.queue = [];
     for (let i = 0; i < 4; i++) {
@@ -226,21 +154,9 @@ export class Hall {
     }
   }
 
-  _buildMist() {
-    const soft = this._softTexture();
-    this.mist = [];
-    for (let i = 0; i < 40; i++) {
-      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: '#7f9aa2', transparent: true, opacity: 0.045, depthWrite: false }));
-      m.scale.set(4, 2, 1);
-      m.position.set((Math.random() - 0.5) * 12, Math.random() * 1.2, -2 - Math.random() * 16);
-      m.userData.v = 0.1 + Math.random() * 0.2;
-      this.scene.add(m); this.mist.push(m);
-    }
-  }
+  setQueueSize() { this.queue.forEach((q) => { q.visible = false; }); }
 
-  setQueueSize(n) { this.queue.forEach((q, i) => { q.visible = i < n; }); }
-
-  /** 画出亡魂。opts: { job, tell, variant, reveal: null | 'huapi' | 'jingguai' | 'luosha' } */
+  /** 画出来者。opts: { job, tell, variant, reveal: null | 'huapi' | 'jingguai' | 'luosha' } */
   paintSoul(face, opts = {}) {
     drawSoulTexture(this.soulCanvas, face, opts);
     this.soulTex.needsUpdate = true;
@@ -274,7 +190,7 @@ export class Hall {
     return t;
   }
 
-  /** 从亡魂身上迸出一批粒子。o: { n, color, vel, spread, life, size, gravity, from, stagger } */
+  /** 从来者身上迸出一批粒子。o: { n, color, vel, spread, life, size, gravity, from, stagger } */
   burst(o) {
     const p = this.soul.position, H = 2.5 * SOUL_SCALE, W = 1.0 * SOUL_SCALE;
     this.parts.filter((s) => !s.visible).slice(0, o.n || 30).forEach((s) => {
@@ -312,74 +228,51 @@ export class Hall {
     m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
     m.position.set(0, SOUL_Y, -14);
     this.dissolve.uDissolve.value = 0; this.dissolve.uDir.value = 0;
-    this.soulGlow.color.set('#9fd4e0');
+    this.soulGlow.color.set('#ffd9a0');
   }
 
-  /** 亡魂从雾里飘上前，自下而上凝聚成形 */
+  /** 当事人从右侧走到案前 */
   soulEnter() {
     const m = this.soul;
     this._resetSoul();
-    m.position.set(0, SOUL_Y, -9);
-    this.dissolve.uEdge.value.set('#9fe4f0');
-    this.dissolve.uDir.value = -1;
-    this.dissolve.uDissolve.value = 1;
-    return this._anim(1.8, (k) => {
-      const e = 1 - Math.pow(1 - k, 3);
-      m.position.z = -9 + e * (SOUL_Z + 9);
-      m.material.opacity = Math.min(1, k * 2) * 0.96;
-      this.dissolve.uDissolve.value = Math.max(0, 1 - k * 1.25);
-    }).then(() => { this.dissolve.uDissolve.value = 0; });
+    m.position.set(2.6, SOUL_Y, SOUL_Z);
+    return this._anim(1.3, (k) => {
+      const e = 1 - Math.pow(1 - k, 2.4);
+      m.position.x = 2.6 * (1 - e);
+      m.position.y = SOUL_Y + Math.abs(Math.sin(k * Math.PI * 4)) * 0.05 * (1 - k * 0.6);
+      m.rotation.z = Math.sin(k * Math.PI * 4) * 0.012 * (1 - k);
+      m.material.opacity = Math.min(1, k * 4);
+    });
   }
 
-  /** 判决后离场：每种去向一套颜色、方向、粒子和动作 */
+  /** 归卷后离场：人走出去，妖物现形散去；纸屑颜色按归入的卷 */
   soulExit(verdict) {
-    const m = this.soul, z0 = m.position.z, y0 = m.position.y, d = this.dissolve;
-    const ease = (k) => k * k * (3 - 2 * k), acc = (k) => k * k;
+    const m = this.soul, y0 = m.position.y, d = this.dissolve;
+    const ease = (k) => k * k * (3 - 2 * k);
+    const walk = (dir, dist = 2.8, bob = 0.05) => (k) => {
+      m.position.x = dir * ease(k) * dist;
+      m.position.y = y0 + Math.abs(Math.sin(k * Math.PI * 4)) * bob;
+      m.material.opacity = 1 - Math.max(0, (k - 0.75) / 0.25);
+    };
+    const paper = (color, n = 26) => ({ n, color, vel: [0, 0.7, 0], spread: 1.4, life: 1.3, size: 0.045, gravity: -0.9 });
     const P = {
-      天道: { edge: '#ffe7a0', dir: 1, glow: '#ffd27a', dur: 2.0,
-        parts: { n: 70, color: '#ffd98a', vel: [0, 1.1, 0], spread: 0.4, life: 1.8, size: 0.09 },
-        fx: (k) => { m.position.y = y0 + ease(k) * 0.9; m.material.color.setRGB(1, 1, 0.9 + k * 0.1); } },
-      人道: { edge: '#d8f0ff', dir: 0, glow: '#cfe8ff', dur: 1.8,
-        parts: { n: 40, color: '#dfefff', vel: [0, 0.3, -0.8], spread: 0.6, life: 1.6, size: 0.07 },
-        fx: (k) => { m.position.z = z0 - ease(k) * 2.5; } },
-      修罗道: { edge: '#ff8a4a', dir: 0, glow: '#ff7040', dur: 1.5,
-        parts: { n: 55, color: '#ff8040', vel: [2.2, 0.4, 0], spread: 0.8, life: 1.0, size: 0.06 },
-        fx: (k) => { m.position.x = acc(k) * 2.6; m.rotation.z = -acc(k) * 0.25; m.material.color.setRGB(1, 0.7, 0.6); } },
-      畜生道: { edge: '#c9a66a', dir: -1, glow: '#b8905a', dur: 1.7,
-        parts: { n: 40, color: '#c8a070', vel: [0, -0.2, 0], spread: 0.9, life: 1.4, size: 0.07, gravity: -0.6 },
-        fx: (k) => { m.scale.set(1 + ease(k) * 0.15, 1 - ease(k) * 0.45, 1); m.position.y = y0 - ease(k) * 0.7; } },
-      饿鬼道: { edge: '#a6d07a', dir: 0, glow: '#8ab060', dur: 1.8,
-        parts: { n: 45, color: '#9ac070', vel: [0, 0.6, 0], spread: 0.7, life: 1.8, size: 0.08 },
-        fx: (k) => { m.scale.x = 1 - ease(k) * 0.4; m.material.color.setRGB(0.75, 0.85, 0.65); } },
-      地狱道: { edge: '#ff5a2a', dir: -1, glow: '#ff4020', dur: 1.9,
-        parts: { n: 80, color: '#ff6a30', vel: [0, 1.4, 0], spread: 0.6, life: 1.3, size: 0.06, from: 'feet' },
-        fx: (k) => { m.position.y = y0 - acc(k) * 1.6; m.material.color.setRGB(1, 0.55 - k * 0.3, 0.45 - k * 0.3); } },
-      // 留府待审：不消散，被押到一边
-      留府待审: { edge: '#9fb4c8', dir: 0, glow: '#8aa0b8', dur: 1.5, dissolve: false,
-        fx: (k) => { m.position.x = -ease(k) * 2.4; m.position.z = z0 - ease(k) * 2.0; m.material.opacity = 0.96 * (1 - acc(k)); } },
-      放行还阳: { edge: '#ffffff', dir: 1, glow: '#ffffff', dur: 1.8,
-        parts: { n: 60, color: '#ffffff', vel: [0, 0.8, 0.5], spread: 0.8, life: 1.5, size: 0.08 },
-        fx: (k) => { m.position.z = z0 + ease(k) * 0.6; m.material.color.setRGB(1, 1, 1); } },
-      收押伪人: { edge: '#ff2a1a', dir: 0, glow: '#ff2010', dur: 1.8,
-        parts: { n: 60, color: '#ff3020', vel: [0, -0.4, 0], spread: 1.4, life: 1.0, size: 0.07 },
-        fx: (k) => {
-          const shake = k < 0.45 ? 1 - k / 0.45 : 0;
-          m.position.x = Math.sin(k * 70) * 0.06 * shake;
-          m.position.y = y0 - acc(Math.max(0, (k - 0.35) / 0.65)) * 1.4;
-          m.material.color.setRGB(1, 0.35, 0.3);
-        } },
-    }[verdict] || { edge: '#ffffff', dir: 0, dur: 1.2, fx: () => {} };
-    d.uEdge.value.set(P.edge);
-    d.uDir.value = P.dir;
-    this.soulGlow.color.set(P.glow || '#ffffff');
+      旌善卷: { dur: 1.6, parts: paper('#e9c46a', 50), fx: walk(1) },
+      善卷: { dur: 1.6, parts: paper('#9db892', 34), fx: walk(1) },
+      平卷: { dur: 1.6, parts: paper('#d9cba8'), fx: walk(1) },
+      过卷: { dur: 1.7, parts: paper('#b98a5a'), fx: walk(1, 2.8, 0.03) },
+      恶卷: { dur: 1.8, parts: paper('#a5524a'), fx: walk(1, 2.8, 0.02) },
+      重恶卷: { dur: 1.9, parts: paper('#8a2f33', 44), fx: walk(1, 2.8, 0.01) },
+      暂缓归卷: { dur: 1.6, fx: walk(-1) },            // 领去后院厢房
+      放行归家: { dur: 1.7, parts: paper('#f2e6c8', 40), fx: walk(1, 3, 0.09) },
+      扣留异客: { dur: 1.8, dissolve: true, parts: { n: 60, color: '#b0413e', vel: [0, 0.5, 0], spread: 1.6, life: 1.2, size: 0.06 },
+        fx: (k) => { m.position.x = Math.sin(k * 70) * 0.06 * Math.max(0, 1 - k / 0.45); m.material.color.setRGB(1, 1 - k * 0.5, 1 - k * 0.5); } },
+    }[verdict] || { dur: 1.2, fx: walk(1) };
+    d.uEdge.value.set('#c8453a'); d.uDir.value = 0;
     if (P.parts) this.burst(P.parts);
-    if (verdict === '收押伪人') this.shake();
+    if (verdict === '扣留异客') this.shake();
     return this._anim(P.dur, (k) => {
       P.fx(k);
-      if (P.dissolve !== false) {
-        d.uDissolve.value = Math.max(0, (k - 0.15) / 0.85);
-        this.soulGlow.intensity = 1.5 + Math.sin(Math.min(1, k * 3) * Math.PI) * 4;
-      }
+      if (P.dissolve) d.uDissolve.value = Math.max(0, (k - 0.2) / 0.8);
     }).then(() => this._resetSoul());
   }
 
@@ -397,14 +290,14 @@ export class Hall {
     this.incLight.position.copy(this.incenseTip.position);
   }
 
-  /** 「观其形貌」按钮的屏幕位置（亡魂头侧） */
+  /** 「观其形貌」按钮的屏幕位置（来者头侧） */
   soulScreenPos() {
     const v = new THREE.Vector3(this.soul.position.x + 0.62 * SOUL_SCALE, this.soul.position.y + 0.95 * SOUL_SCALE, this.soul.position.z).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top, visible: this.soul.material.opacity > 0.5 };
   }
 
-  /** 亡魂脸的屏幕位置（比对连线用） */
+  /** 来者的脸的屏幕位置（比对连线用） */
   soulHeadPos() {
     const v = new THREE.Vector3(this.soul.position.x, this.soul.position.y + 1.04 * SOUL_SCALE, this.soul.position.z).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
@@ -420,14 +313,14 @@ export class Hall {
       a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(k);
       if (k >= 1) { a.res(); return false; } return true;
     });
-    // 亡魂漂浮
+    // 来者呼吸
     if (this.soul.material.opacity > 0) {
-      this.soul.position.y += Math.sin(t * 1.6) * 0.0015;
+      this.soul.scale.y = 1 + Math.sin(t * 1.6) * 0.0025;   // 站着的人，只有呼吸起伏
       this.soulGlow.position.set(this.soul.position.x, this.soul.position.y, this.soul.position.z + 0.6);
       if (!this.dissolve.uDissolve.value) this.soulGlow.intensity = this.soul.material.opacity * 1.5;
     } else this.soulGlow.intensity = 0;
-    this.shadow.position.set(this.soul.position.x + (this.shadow.userData.beast ? 0.5 : 0), 0.02, this.soul.position.z + 0.5);
-    this.shadow.material.opacity = this.soul.material.opacity * (this.shadow.userData.beast ? 0.75 : 0.5);
+    this.shadow.position.set(this.soul.position.x + 1.15, 1.55, this.soul.position.z - 0.3);   // 投在身后窗上
+    this.shadow.material.opacity = this.soul.material.opacity * (this.shadow.userData.beast ? 0.8 : 0);
     this.queue.forEach((q, i) => { q.position.y = 1.2 + Math.sin(t * 1.2 + i) * 0.05; });
     // 烛火
     this.candleLight.intensity = 2.6 + Math.sin(t * 13) * 0.25 + Math.sin(t * 7.3) * 0.2;
@@ -441,6 +334,7 @@ export class Hall {
       sp.material.opacity = (1 - k) * 0.25;
     });
     this._tickParts(dt);
+    this.post.uniforms.uT.value = t;
     this.mist.forEach((m) => { m.position.x += m.userData.v * dt; if (m.position.x > 7) m.position.x = -7; });
     this.renderer.setRenderTarget(this.rt);
     this.renderer.clear();
@@ -449,42 +343,30 @@ export class Hall {
     this.renderer.render(this.postScene, this.postCam);
   }
 
-  /** 后处理：叠上背景画 → 像素网格 → 15 色调色板 + Bayer 抖动 */
+  /** 后处理：把案馆背景画垫在人物后面，加一层纸粒和暗角 */
   _buildPost() {
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    const bg = new THREE.TextureLoader().load('./assets/scene/hall_far_src.webp', (t) => { this.post.uniforms.uBgAspect.value = t.image.width / t.image.height; });
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4 });
+    const bg = new THREE.TextureLoader().load('./assets/scene/hall.webp', (t) => { this.post.uniforms.uBgAspect.value = t.image.width / t.image.height; });
     this.post = new THREE.ShaderMaterial({
-      uniforms: {
-        tScene: { value: this.rt.texture }, tBg: { value: bg },
-        uRes: { value: new THREE.Vector2(4, 4) }, uAspect: { value: 1 }, uBgAspect: { value: 16 / 9 },
-        uPal: { value: PALETTE.map((h) => new THREE.Color(h).convertLinearToSRGB()) },
-      },
+      uniforms: { tScene: { value: this.rt.texture }, tBg: { value: bg }, uAspect: { value: 1 }, uBgAspect: { value: 2.4 }, uT: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: `
-        uniform sampler2D tScene, tBg; uniform vec2 uRes; uniform float uAspect, uBgAspect; uniform vec3 uPal[${PALETTE.length}];
-        varying vec2 vUv;
-        const float B[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+        uniform sampler2D tScene, tBg; uniform float uAspect, uBgAspect, uT; varying vec2 vUv;
         void main(){
-          vec2 px = floor(vUv * uRes);
-          vec2 uv = (px + .5) / uRes;
-          vec4 s = texture2D(tScene, uv);
-          vec2 b = uv;
-          if (uAspect > uBgAspect) { float f = uBgAspect / uAspect; b.y = 1. - ((1. - f) * .3 + (1. - uv.y) * f); }
-          else { float f = uAspect / uBgAspect; b.x = (1. - f) * .5 + uv.x * f; }
-          vec3 bgc = pow(texture2D(tBg, b).rgb, vec3(1.9)) * .9;           // 背景压暗
-          vec3 sc = pow(max(s.rgb, 0.), vec3(1. / 2.2));
-          vec3 c = sc + bgc * (1. - sqrt(s.a));
-          // 暗角
-          vec2 q = uv - vec2(.5, .58); c *= 1. - dot(q, q) * .9;
-          // 刻本网点：45° 旋转的圆点网 + 纸纹颗粒，压到调色板后再掺回一点原色，保住细节
-          vec2 rp = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / 3.2;
-          float dotv = length(fract(rp) - .5);
-          float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
-          c += (dotv - .36) * .16 + grain * .05;
-          float bd = 1e9; vec3 o = uPal[0];
-          for (int i = 0; i < ${PALETTE.length}; i++) { vec3 d = c - uPal[i]; float e = dot(d, d); if (e < bd) { bd = e; o = uPal[i]; } }
-          gl_FragColor = vec4(mix(o, clamp(c, 0., 1.), .28), 1.);
-        }`,
+          vec4 s = texture2D(tScene, vUv);
+          vec2 b = vUv;
+          if (uAspect > uBgAspect) { float f = uBgAspect / uAspect; b.y = uv0(b.y, f); }
+          else { float f = uAspect / uBgAspect; b.x = (1. - f) * .5 + vUv.x * f; }
+          vec3 bg = texture2D(tBg, b).rgb;
+          // 灯火微微明灭，只影响右上灯笼一带
+          float fl = .5 + .5 * sin(uT * 7.) * sin(uT * 3.1);
+          bg += vec3(.05, .028, .0) * fl * smoothstep(.34, .0, distance(b, vec2(.8, .72)));
+          vec3 sc = pow(max(s.rgb, 0.) / max(s.a, .001), vec3(1. / 2.2)) * s.a;   // 先除回透明度再转伽马，边缘才不发白
+          vec3 c = sc + bg * (1. - s.a);
+          float grain = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+          c *= 1. + grain * .05;
+          gl_FragColor = vec4(c, 1.);
+        }`.replace('varying vec2 vUv;', 'varying vec2 vUv;\n        float uv0(float y, float f){ return 1. - ((1. - f) * .35 + (1. - y) * f); }'),
       depthTest: false, depthWrite: false, toneMapped: false,
     });
     this.postScene = new THREE.Scene();

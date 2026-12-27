@@ -1,4 +1,4 @@
-// 静态数据：姓名、籍贯、死因、事迹、规则、剧情
+// 静态数据：姓名、籍贯、案由、事迹、规则、案具
 export const SURNAMES = '张王李赵周吴郑孙陈刘杨黄何林徐高罗宋梁沈韩唐冯许邓萧曹程蔡潘'.split('');
 export const GIVEN = '文武德仁义礼智信安平福寿康宁明远志清云山海春秋玉兰芳秀英华贵荣守敬之若'.split('');
 // 名字中容易被冒名者改动的近音/近形字
@@ -11,18 +11,19 @@ export const LOOKALIKE = {
 
 export const COUNTIES = ['钱塘', '吴', '江宁', '山阴', '历城', '长安', '宛平', '成都', '番禺', '闽', '武昌', '临川'];
 
+// 案由。urgent：急案，不必等到约期就可以来馆
 export const CAUSES = [
-  { name: '寿终正寝', violent: false },
-  { name: '病故', violent: false },
-  { name: '疫病', violent: false },
-  { name: '溺水', violent: true },
-  { name: '坠马', violent: true },
-  { name: '刀兵', violent: true },
-  { name: '火厄', violent: true },
+  { name: '到期核卷', urgent: false },
+  { name: '旧事申说', urgent: false },
+  { name: '迁籍立卷', urgent: false },
+  { name: '落水遇异', urgent: true },
+  { name: '山行遇异', urgent: true },
+  { name: '兵乱失籍', urgent: true },
+  { name: '宅中失火', urgent: true },
 ];
 
 export const JOBS = [
-  // key 对应美术资源名；heads 为该职业两位亡魂头像（_01/_02）画的年纪
+  // key 对应美术资源名；heads 为该职业两位当事人头像（_01/_02）画的年纪
   { name: '书生', hat: 'scholar', sex: 'm', key: 'scholar', heads: [22, 45] },
   { name: '农夫', hat: 'kerchief', sex: 'm', key: 'farmer', heads: [58, 30] },
   { name: '商贾', hat: 'merchant', sex: 'm', key: 'merchant', heads: [50, 35] },
@@ -38,17 +39,19 @@ export const JOBS = [
 export const GOOD_DEEDS = ['修桥补路', '施粥济贫', '奉养双亲', '拾金不昧', '救人于水火', '收养孤儿', '为乡里调解纷争', '开仓赈灾'];
 export const BAD_DEEDS = ['欺压佃户', '放贷盘剥', '偷盗邻里', '谋财害命', '不孝父母', '诬告他人', '短斤缺两', '纵火毁屋'];
 
-export const PATHS = ['天道', '人道', '修罗道', '畜生道', '饿鬼道', '地狱道'];
-export const VERDICTS = [...PATHS, '留府待审', '放行还阳', '收押伪人'];
+// 归卷：按善恶点分六卷，由善到恶
+export const PATHS = ['旌善卷', '善卷', '平卷', '过卷', '恶卷', '重恶卷'];
+export const HOLD = '暂缓归卷', RELEASE = '放行归家', DETAIN = '扣留异客';
+export const VERDICTS = [...PATHS, HOLD, RELEASE, DETAIN];
 
-// 善恶点 → 六道
+// 善恶点 → 六卷
 export function pathByPoints(p) {
-  if (p >= 60) return '天道';
-  if (p >= 20) return '人道';
-  if (p >= 0) return '修罗道';
-  if (p >= -29) return '畜生道';
-  if (p >= -59) return '饿鬼道';
-  return '地狱道';
+  if (p >= 60) return '旌善卷';
+  if (p >= 20) return '善卷';
+  if (p >= 0) return '平卷';
+  if (p >= -29) return '过卷';
+  if (p >= -59) return '恶卷';
+  return '重恶卷';
 }
 
 export const MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
@@ -75,47 +78,64 @@ export function cn(num) {
 }
 
 // ---------- 规则 ----------
-// 常设规程：按天数解锁，写入判官手册
+// 常设馆规：按天数解锁，写入主事手册
 export const STANDING_RULES = [
-  { day: 1, id: 'paths', short: '按善恶点发落六道', text: '依善恶簿所载善恶点，发落六道（见六道对照表）。' },
-  { day: 1, id: 'impostor', short: '伪人一律收押', text: '凡伪人，一律收押。最好先找到两条疑点或一件法宝之证；押错良魂即是冤案，重罚。' },
-  { day: 3, id: 'transfer', short: '须持城隍移交文书', text: '亡魂须持城隍移交文书。缺者，留府待审。' },
-  { day: 4, id: 'seal', short: '城隍印须与籍贯相符', text: '移交文书之城隍印，须与冥籍籍贯相符。' },
-  { day: 5, id: 'date', short: '移交日不得早于卒日', text: '移交日不得早于冥籍所载卒日。' },
-  { day: 6, id: 'yangshou', short: '误勾之魂放行还阳', text: '享年未及阳寿、且非横死者，乃误勾之魂，放行还阳。' },
-  { day: 16, id: 'tamper', short: '善恶点与事迹相悖者留府', text: '善恶簿摘页上，善恶点与所载事迹相悖者（善恶点 +20 以上而事迹皆恶，或负而事迹皆善），簿或有误，留府待审。' },
+  { day: 1, id: 'paths', short: '按善恶点归入六卷', text: '依善恶簿所载善恶点，归入六卷（见归卷对照表）。' },
+  { day: 1, id: 'impostor', short: '异客一律扣留', text: '冒名、伪造文书、妖物化人者，统称“异客”，一律扣留。最好先找到两条疑点或一件案具之证；错扣良人便是冤案，重罚。' },
+  { day: 3, id: 'transfer', short: '须持移案文牒', text: '当事人须持本县开具的移案文牒。缺者，暂缓归卷。' },
+  { day: 4, id: 'seal', short: '县印须与籍贯相符', text: '移案文牒上的县印，须与身份卷宗籍贯相符。' },
+  { day: 5, id: 'date', short: '移案日不得早于立案日', text: '移案日不得早于身份卷宗所载立案日。' },
+  { day: 6, id: 'yangshou', short: '误传之人放行归家', text: '人到约期之岁才须来馆核卷，遇急案者可提前。年岁未到约期、案由又非急案者，乃误传之人，放行归家。' },
+  { day: 16, id: 'tamper', short: '善恶点与事迹相悖者暂缓', text: '善恶簿摘页上，善恶点与所载事迹相悖者（善恶点 +20 以上而事迹皆恶，或负而事迹皆善），簿或有误，暂缓归卷。' },
 ];
 
-// 阎王日规：第 7 天起每日一条（随机）
+// 案馆日规：第 7 天起每日一条（随机）
 export const DAILY_RULES = [
-  { id: 'shuifu', kind: 'require', doc: 'shuifu', text: '今日凡溺水而亡者，须核对水府移交文书，缺者留府待审。', applies: (s) => s.cause === '溺水' },
-  { id: 'shicheng', kind: 'require', doc: 'shicheng', text: '今日凡道士、僧人，须查验师承路引，缺者留府待审。', applies: (s) => s.job === '道士' || s.job === '僧人' },
-  { id: 'yaofang', kind: 'require', doc: 'yaofang', text: '今日凡生前为医者，须查验药方存根，缺者留府待审。', applies: (s) => s.job === '医者' },
-  { id: 'notian', kind: 'remap', text: '今日天道停收，应入天道者改入人道。', remap: { 天道: '人道' } },
-  { id: 'fullhell', kind: 'remap', text: '今日地狱道满员，应入地狱道者留府待审。', remap: { 地狱道: '留府待审' } },
-  { id: 'xiuluo', kind: 'remap', text: '今日修罗道封闭，应入修罗道者改入人道。', remap: { 修罗道: '人道' } },
+  { id: 'shuifu', kind: 'require', doc: 'shuifu', text: '今日凡案由为落水遇异者，须核对水驿文书，缺者暂缓归卷。', applies: (s) => s.cause === '落水遇异' },
+  { id: 'shicheng', kind: 'require', doc: 'shicheng', text: '今日凡道士、僧人，须查验师承路引，缺者暂缓归卷。', applies: (s) => s.job === '道士' || s.job === '僧人' },
+  { id: 'yaofang', kind: 'require', doc: 'yaofang', text: '今日凡以行医为业者，须查验药方存根，缺者暂缓归卷。', applies: (s) => s.job === '医者' },
+  { id: 'notian', kind: 'remap', text: '今日旌善卷停收，应入旌善卷者改入善卷。', remap: { 旌善卷: '善卷' } },
+  { id: 'fullhell', kind: 'remap', text: '今日重恶卷柜已满，应入重恶卷者暂缓归卷。', remap: { 重恶卷: '暂缓归卷' } },
+  { id: 'xiuluo', kind: 'remap', text: '今日平卷柜修缮，应入平卷者改入善卷。', remap: { 平卷: '善卷' } },
 ];
 
-export const EDICT_SEAL = '阎罗天子之宝';
-export const FAKE_SEALS = ['阎罗夭子之宝', '阎罗天子之实', '閰罗天子之宝'];
+export const EDICT_SEAL = '志怪案馆之印';
+export const FAKE_SEALS = ['志怪案倌之印', '志怪安馆之印', '志怪案馆之卬'];
 
-// ---------- 法宝 ----------
-// hits：照中即得法宝之证的伪人种类；consumable：按根购买，用一根少一根
+// ---------- 案具 ----------
+// hits：照中即得案具之证的异客种类；consumable：按根购买，用一根少一根
 export const ARTIFACTS = [
-  { id: 'mingjing', name: '冥镜', price: 60, uses: 3, unlock: 5, hits: ['huapi'], src: '《酉阳杂俎》',
-    desc: '照见亡魂真实面目，可识破画皮鬼。' },
-  { id: 'shicheng', name: '师承镜', price: 140, uses: 2, unlock: 8, src: '道教典籍',
+  { id: 'mingjing', name: '明镜', price: 60, uses: 3, unlock: 5, hits: ['huapi'], src: '《酉阳杂俎》',
+    desc: '照见来者真实面目，可识破画皮妖。' },
+  { id: 'shicheng', name: '师承镜', price: 140, uses: 2, unlock: 8, src: '道门典籍',
     desc: '照道士、僧人的师承：假修行者无师可照；真修行者缺路引时，可当场补出一纸。' },
-  { id: 'zhaoyao', name: '照妖镜', price: 150, uses: 2, unlock: 10, hits: ['jingguai'], src: '民间信仰',
-    desc: '识破物老成精、狐妖等精怪伪装。' },
-  { id: 'huisu', name: '回溯香', price: 40, consumable: true, unlock: 18, hits: ['maoming'], src: '《夷坚志》',
-    desc: '点一根，看亡魂生前一段记忆：冒名顶替者的记忆里是别人的脸。消耗品，按根买。' },
-  { id: 'huozi', name: '火字簿拓本', price: 160, uses: 2, unlock: 25, hits: ['weizao', 'huapi'], src: '《子不语》',
-    desc: '比对火字簿上的死亡记录：伪造的移交、被画皮顶替的死者，簿上都对不上。' },
+  { id: 'zhaoyao', name: '照妖镜', price: 150, uses: 2, unlock: 10, hits: ['jingguai'], src: '民间传说',
+    desc: '映出真身，识破物老成精、狐妖等精怪伪装。' },
+  { id: 'huisu', name: '问心香', price: 40, consumable: true, unlock: 18, hits: ['maoming'], src: '《夷坚志》',
+    desc: '点一根，看来者的一段旧忆：冒名顶替者的记忆里是别人的脸。消耗品，按根买。' },
+  { id: 'huozi', name: '旧档拓本', price: 160, uses: 2, unlock: 25, hits: ['weizao', 'huapi'], src: '《子不语》',
+    desc: '比对各县旧档的拓本：伪造的文牒、被画皮顶替的人，旧档上都对不上。' },
   { id: 'zhaogu', name: '照骨灯', price: 500, uses: 1, unlock: 30, hits: ['luosha', 'huapi', 'jingguai'], src: '《子不语》',
-    desc: '照见妖物原形骨架。罗刹鸟只有它照得出，画皮鬼、精怪也逃不过。' },
+    desc: '照见妖物原形骨架。罗刹鸟只有它照得出，画皮妖、精怪也逃不过。' },
   { id: 'tianping', name: '善恶天平', price: 300, uses: 1, unlock: 35, src: '《阅微草堂笔记》',
-    desc: '称出亡魂真实的善恶。称过的改簿亡魂留府后，算两名人证。' },
-  { id: 'panguan', name: '判官笔', price: 350, uses: 1, unlock: 40, src: '《夷坚志》',
-    desc: '修改冥籍：补录缺失的移交文书，或把改过的善恶点改回来。替伪人圆冥籍是冤案，信仰 −15。' },
+    desc: '称出来者真实的善恶。称过的改簿当事人暂缓后，算两名人证。' },
+  { id: 'panguan', name: '显墨笔', price: 350, uses: 1, unlock: 40, src: '《夷坚志》',
+    desc: '补正卷宗：补录缺失的移案文牒，或把改过的善恶点改回来。替异客圆卷宗是冤案，口碑 −15。' },
+];
+
+// ---------- 古籍收藏 ----------
+// 归卷无误便会陆续收得。need(G, day)：day 为当日战绩 { acc, caught }
+export const BOOKS = [
+  { id: 'huapi', set: '聊斋志异', name: '画皮', glyph: '皮', hint: '识破一名画皮妖', note: '王生路遇美人，带回书斋，隔窗才见一只妖物正铺开人皮，拿彩笔细细描画。', need: (G) => !!G.codex.kinds.huapi },
+  { id: 'nie', set: '聊斋志异', name: '聂小倩', glyph: '倩', hint: '累计归卷无误 12 宗', note: '荒寺里的女子受妖物胁迫害人，遇上宁采臣坦荡不欺，终于脱身，与他归家。', need: (G) => G.totalCorrect >= 12 },
+  { id: 'yingning', set: '聊斋志异', name: '婴宁', glyph: '笑', hint: '口碑达到 560', note: '狐母所生的姑娘，爱花爱笑，满院子都是她种的花、她的笑声。', need: (G) => G.faith >= 560 },
+  { id: 'cuzhi', set: '聊斋志异', name: '促织', glyph: '虫', hint: '一日之内无一误断', note: '官府年年征蟋蟀，成名一家为一只小虫险些家破，孩子化作促织，替父亲赢回生路。', need: (G, d) => d.acc >= 1 },
+  { id: 'laoshan', set: '聊斋志异', name: '崂山道士', glyph: '壁', hint: '理卷满十日', note: '王生上崂山学穿墙术，没学几日便回家夸耀，一头撞在墙上，额角肿起老高。', need: (G) => G.day >= 10 },
+  { id: 'qingfeng', set: '聊斋志异', name: '青凤', glyph: '凤', hint: '识破一名精怪', note: '狂生耿去病夜入荒宅，遇见狐女青凤；后来他从猎犬口中救下一只小狐，正是她。', need: (G) => !!G.codex.kinds.jingguai },
+  { id: 'liji', set: '搜神记', name: '李寄斩蛇', glyph: '蛇', hint: '累计识破五名异客', note: '闽中大蛇年年要吃童女，少女李寄自请前往，带一把剑、一条狗，斩了大蛇。', need: (G) => Object.values(G.codex.kinds).reduce((n, k) => n + (k.n || 1), 0) >= 5 },
+  { id: 'ganjiang', set: '搜神记', name: '干将莫邪', glyph: '剑', hint: '购置三件案具', note: '铸剑师为楚王所杀，留下雄剑一柄，他的儿子赤比长大后，舍命报了父仇。', need: (G) => Object.keys(G.codex.items).length >= 3 },
+  { id: 'hanping', set: '搜神记', name: '韩凭夫妇', glyph: '树', hint: '放行一名误传之人', note: '夫妻被宋王拆散，身后两墓相望，各生一树，根在地下相交，枝在天上相缠。', need: (G) => !!G.codex.souls.wugou },
+  { id: 'dongyong', set: '搜神记', name: '董永', glyph: '织', hint: '累计归卷无误 60 宗', note: '董永卖身葬父，路上遇见一位女子愿做他的妻子，十日织成百匹绢，替他还清了债。', need: (G) => G.totalCorrect >= 60 },
+  { id: 'maoyi', set: '搜神记', name: '毛衣女', glyph: '羽', hint: '识破一名罗刹鸟', note: '新喻男子在田间见到几位女子，藏起一件羽衣；失了羽衣的那位留了下来，后来又寻回衣裳飞走。', need: (G) => !!G.codex.kinds.luosha },
+  { id: 'ziyu', set: '搜神记', name: '紫玉', glyph: '玉', hint: '读过沈墨的残页', note: '吴王小女紫玉与韩重相许而不得，抑郁而终，仍赠他一颗明珠，以全信诺。', need: (G) => G.story.pages >= 1 },
 ];

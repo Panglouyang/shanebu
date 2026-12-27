@@ -7,21 +7,21 @@ import { sound } from './audio.js';
 import { DeskProps } from './props.js';
 const soulLook = (s) => ({ job: s.job, tell: s.tell || null, variant: s.id });
 import {
-  STANDING_RULES, DAILY_RULES, EDICT_SEAL, FAKE_SEALS, ARTIFACTS, PATHS, VERDICTS, cn,
+  STANDING_RULES, DAILY_RULES, EDICT_SEAL, FAKE_SEALS, ARTIFACTS, PATHS, VERDICTS, BOOKS, cn,
 } from './data.js';
 
 // ---------------- 配置 ----------------
 const CFG = {
   shiftSeconds: 360,      // 一炷香 = 现实 6 分钟
-  questionCost: 5,        // 每次审问消耗香时（秒）
+  questionCost: 5,        // 每次问询消耗香时（秒）
   artifactCost: 5,
   maxQuestions: 3,
-  holdCap: 3,             // 候审监名额
+  holdCap: 3,             // 厢房名额
   freeErrors: 2,
   lastDay: 50,
 };
-const SAVE_KEY = 'shanebu-save-v2';
-// 调试参数：?day=12 从第 12 天开局；?shift=30 一炷香 30 秒；?force=huapi 首个亡魂为指定伪人
+const SAVE_KEY = 'shanebu-anguan-v1';
+// 调试参数：?day=12 从第 12 天开局；?shift=30 一炷香 30 秒；?force=huapi 首个当事人为指定异客
 const QS = new URLSearchParams(location.search);
 if (QS.get('shift')) CFG.shiftSeconds = +QS.get('shift');
 const $ = (s) => document.querySelector(s);
@@ -33,7 +33,7 @@ const props = new DeskProps($('#app'), { onLedger: () => handbook(), onInk: () =
 // ---------------- 状态 ----------------
 let G = null;   // 长期状态（存档）
 let D = null;   // 当日状态
-let S = null;   // 当前亡魂状态
+let S = null;   // 当前当事人状态
 
 function newGame() {
   return {
@@ -42,6 +42,7 @@ function newGame() {
     totalJudged: 0, totalCorrect: 0, balanceSum: 0, balanceDays: 0,
     story: newStory(),
     codex: newCodex(),
+    archive: [],
   };
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* 忽略 */ } }
@@ -57,6 +58,8 @@ function hud() {
     const t = Math.max(0, Math.ceil(D.timeLeft));
     $('#hud-time').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
     $('#hud-time').classList.toggle('low', t < 45);
+    // 开馆在辰时，香尽时已近酉时
+    $('#hud-hour').textContent = ['辰时', '巳时', '午时', '未时', '申时', '酉时'][Math.min(5, Math.floor((1 - t / CFG.shiftSeconds) * 6))];
     $('#hud-queue').textContent = Math.max(0, D.souls.length - D.idx - (S ? 1 : 0));
   }
 }
@@ -84,17 +87,17 @@ function titleScreen() {
   const saved = load();
   modal(`
     <div class="title-screen">
-      <div class="sub">国风志怪 · 身份辨识 · 地府经营</div>
+      <div class="sub">古卷案牍 · 志怪案馆</div>
       <div class="big">善恶簿</div>
-      <p class="sub">执判官笔，查善恶簿，五十日轮回审亡魂</p>
+      <p class="sub">执朱笔，理旧卷，五十日里辨人妖</p>
       <div class="actions">
         <button class="btn primary" id="t-new">新的五十日</button>
         ${saved ? `<button class="btn" id="t-cont">继续 · 第${cn(saved.day)}日</button>` : ''}
       </div>
-      <p class="title-help">操作：拖动文书 · 空格进入比对，点两处对不上的字段记为疑点 · J 下判 · H 判官手册</p>
+      <p class="title-help">操作：拖动文书 · 空格进入比对，点两处对不上的字段记为疑点 · J 归卷 · H 主事手册</p>
     </div>`, (el) => {
     el.querySelector('#t-new').onclick = () => { sound.init(); sound.startAmbient(); G = newGame(); const q = new URLSearchParams(location.search).get('day'); if (q) { G.day = +q; G.money = 400; } if (QS.get('items')) G.items = Object.fromEntries(ARTIFACTS.map((a) => [a.id, a.consumable ? 3 : 1])); debugStory(); startDay(); };
-    const c = el.querySelector('#t-cont'); if (c) c.onclick = () => { sound.init(); sound.startAmbient(); G = saved; G.story = { ...newStory(), ...(G.story || {}) }; G.codex = { ...newCodex(), ...(G.codex || {}) }; startDay(); };
+    const c = el.querySelector('#t-cont'); if (c) c.onclick = () => { sound.init(); sound.startAmbient(); G = saved; G.story = { ...newStory(), ...(G.story || {}) }; G.codex = { ...newCodex(), ...(G.codex || {}) }; G.archive = G.archive || []; startDay(); };
   }, 'title');
 }
 
@@ -113,10 +116,15 @@ function collect(book, id, rec = true) {
   const first = !cx[book][id];
   if (book === 'kinds') { const old = cx.kinds[id]; cx.kinds[id] = { ...rec, n: (old?.n || 0) + 1 }; }
   else if (first) cx[book][id] = rec;
-  if (first) toast(`志怪典藏馆新收录：${{ kinds: KINDS[id]?.name, souls: rec.name || '亡魂', items: rec.name || '法宝', npcs: rec.name || '人物' }[book]}`, 'good');
+  if (first) toast(`志怪典藏馆新收录：${{ kinds: KINDS[id]?.name, souls: rec.name || '当事人', books: `《${rec.name}》`, items: rec.name || '案具', npcs: rec.name || '人物' }[book]}`, 'good');
 }
 
-function openCodex(tab = '伪人', sel = null) {
+/** 收古籍：达到条件就入藏，返回今日新得的书 */
+function collectBooks(d) {
+  return BOOKS.filter((b) => !G.codex.books[b.id] && b.need(G, d)).map((b) => { collect('books', b.id, { name: b.name, day: G.day }); return b; });
+}
+
+function openCodex(tab = '古籍', sel = null) {
   if (isModalOpen() && !codexOpen && !codexReturn) return;
   const wasRunning = D?.running;
   if (D) D.running = false;
@@ -129,7 +137,7 @@ function openCodex(tab = '伪人', sel = null) {
     close.innerHTML = '<button class="btn primary">合上 <kbd>K</kbd></button>';
     close.querySelector('button').onclick = () => { closeModal(); codexOpen = false; if (codexReturn) { const r = codexReturn; codexReturn = null; r(); return; } if (D && wasRunning) D.running = true; };
     el.appendChild(close);
-  });
+  }, 'night');
   codexOpen = true;
 }
 let codexOpen = false;
@@ -171,16 +179,16 @@ function startDay() {
   const letter = letterFor(G, day);
   if (letter && letter.includes('崔珏</span>')) collect('npcs', 'cui', { name: '崔珏' });
   const ruleHtml = daily
-    ? `<p><b>阎王日规：</b>${daily.text}</p><p style="font-size:13px">诏书印信：<b style="color:#a8261b">${D.seal}</b></p>`
-    : standingToday.length ? standingToday.map((r) => `<p><b>新增规程：</b>${r.text}</p>`).join('') : '';
+    ? `<p><b>案馆日规：</b>${daily.text}</p><p style="font-size:13px">日规印信：<b style="color:#a8261b">${D.seal}</b></p>`
+    : standingToday.length ? standingToday.map((r) => `<p><b>新增馆规：</b>${r.text}</p>`).join('') : '';
   const newItems = ARTIFACTS.filter((a) => a.unlock === day);
   modal(`
-    <h2>第${cn(day)}日 · 开堂</h2>
+    <h2>第${cn(day)}日 · 开馆</h2>
     ${letter ? `<div class="letter-wrap">${letter.includes('崔珏</span>') ? portrait('cui', '崔珏') : ''}<div class="letter${letter.includes('沈墨</span>') ? ' letter-shen' : ''}">${letter}</div></div>` : ''}
     ${ruleHtml}
-    ${newItems.length ? `<p>法宝阁新进：${newItems.map((a) => a.name).join('、')}（退堂后可购）</p>` : ''}
-    <p style="font-size:13px;color:#6c5638">今日候审亡魂 ${cn(D.souls.length)} 名，一炷香为限。</p>
-    <div class="actions"><button class="btn primary" id="go">开堂</button></div>`,
+    ${newItems.length ? `<p>案具铺新进：${newItems.map((a) => a.name).join('、')}（闭馆后可购）</p>` : ''}
+    <p style="font-size:13px;color:#6c5638">今日到馆 ${cn(D.souls.length)} 人，一炷香为限。</p>
+    <div class="actions"><button class="btn primary" id="go">开馆</button></div>`,
   (el) => { el.querySelector('#go').onclick = () => { sound.play('gong'); sound.startMusic(); D.bells = 0; closeModal(); D.running = true; nextSoul(); }; });
 }
 
@@ -189,14 +197,14 @@ function renderEdict() {
   const standing = STANDING_RULES.filter((r) => r.day === D.day);
   let text, canRefute = false;
   if (D.daily) { text = D.daily.text; canRefute = !D.refuteUsed; }
-  else if (standing.length) text = '新增规程：' + standing.map((r) => r.short).join('；') + '<small class="edict-more">全文见判官手册（H）</small>';
-  else text = '依常规审案。';
+  else if (standing.length) text = '新增馆规：' + standing.map((r) => r.short).join('；') + '<small class="edict-more">全文见主事手册（H）</small>';
+  else text = '依常规理卷。';
   el.className = 'paper' + (D.refuted ? ' refuted' : '');
   el.innerHTML = `
-    <div class="edict-title">阎王日规 · 第${cn(D.day)}日</div>
+    <div class="edict-title">案馆日规 · 第${cn(D.day)}日</div>
     <div class="edict-text">${text}</div>
     <div class="edict-seal">${D.daily ? D.seal : EDICT_SEAL}</div>
-    ${canRefute ? '<div class="edict-actions"><button class="btn" id="refute">奏驳此诏</button></div>' : ''}`;
+    ${canRefute ? '<div class="edict-actions"><button class="btn" id="refute">驳回日规</button></div>' : ''}`;
   const r = el.querySelector('#refute');
   if (r) r.onclick = refute;
 }
@@ -206,15 +214,15 @@ function refute() {
   D.refuteUsed = true;
   if (D.fake) {
     D.refuted = true; G.faith += 10;
-    toast('奏驳得当：此诏印信有误，乃是伪诏，今日作废。信仰 +10', 'good'); sound.play('clue');
+    toast('驳得好：这条日规印信有误，是假造的，今日作废。口碑 +10', 'good'); sound.play('clue');
   } else {
     G.life -= 5;
-    toast('妄驳真诏！阎王震怒，阴寿 −5', 'bad'); sound.play('wrong');
+    toast('错驳了真日规！馆主不悦，存续 −5', 'bad'); sound.play('wrong');
   }
   renderEdict(); hud();
 }
 
-// ---------------- 亡魂 ----------------
+// ---------------- 当事人 ----------------
 async function nextSoul() {
   if (D.timeLeft <= 0 || D.idx >= D.souls.length) return endShift();
   const soul = D.souls[D.idx];
@@ -225,7 +233,7 @@ async function nextSoul() {
   hall.paintSoul(soul.face, soulLook(soul));
   renderDocs(); renderSide();
   finishTyping(); $('#transcript').innerHTML = '';
-  say('sys', '一名亡魂飘至案前，递上文书。');
+  say('sys', '一位当事人走到案前，递上文书。');
   hud();
   sound.play('whoosh');
   setTimeout(() => sound.play('paper'), 900);
@@ -238,7 +246,7 @@ const fieldsIndex = () => {
   const map = {};
   Object.values(S.soul.docs).forEach((d) => d.fields.forEach((f) => { map[f.key] = f; }));
   Object.values(S.soul.answers).forEach((a) => { (a.fields || (a.field ? [a.field] : [])).forEach((f) => { map[f.key] = f; }); });
-  map['register.portrait'] = { key: 'register.portrait', label: '冥籍画像', topic: 'face', cmp: S.soul.regFace };
+  map['register.portrait'] = { key: 'register.portrait', label: '卷宗画像', topic: 'face', cmp: S.soul.regFace };
   map['soul.face'] = { key: 'soul.face', label: '本人形貌', topic: 'face', cmp: S.soul.face };
   return map;
 };
@@ -289,7 +297,7 @@ function makeDraggable(el, bounds) {
 }
 
 function renderSide() {
-  // 审问
+  // 问询
   const qs = $('#questions'); qs.innerHTML = '';
   $('#q-left').innerHTML = Array.from({ length: CFG.maxQuestions }, (_, i) => `<i class="pip${i < S.qLeft ? ' on' : ''}"></i>`).join('') + `<span>剩 ${S.qLeft} 问</span>`;
   Object.entries(S.soul.answers).forEach(([k, a]) => {
@@ -303,11 +311,11 @@ function renderSide() {
   // 疑点
   const ul = $('#clues');
   ul.innerHTML = S.clues.length ? S.clues.map((c) => `<li>${c}</li>`).join('') : '<li class="empty">尚无。比对两处对不上的字段即可记下。</li>';
-  $('#clue-count').textContent = S.evidence ? `${S.clues.length} 条 · 已有法宝之证` : `${S.clues.length} 条`;
-  // 法宝
+  $('#clue-count').textContent = S.evidence ? `${S.clues.length} 条 · 已有案具之证` : `${S.clues.length} 条`;
+  // 案具
   const ar = $('#artifacts'); ar.innerHTML = '';
   const owned = Object.keys(G.items);
-  if (!owned.length) ar.innerHTML = '<div class="slot empty">空</div><div class="slot empty">空</div><span class="slot-hint">尚无法宝<br>退堂后可往法宝阁购置</span>';
+  if (!owned.length) ar.innerHTML = '<div class="slot empty">空</div><div class="slot empty">空</div><span class="slot-hint">尚无案具<br>闭馆后可去案具铺购置</span>';
   owned.forEach((id) => {
     const a = ARTIFACTS.find((x) => x.id === id);
     const b = document.createElement('button');
@@ -318,7 +326,7 @@ function renderSide() {
   });
 }
 
-// 亡魂说的话，在头边冒一个气泡（只放纯文字，取前 60 字）
+// 当事人说的话，在头边冒一个气泡（只放纯文字，取前 60 字）
 function setBubble(html) {
   const b = $('#bubble');
   if (!html) { b.classList.remove('on'); return; }
@@ -380,14 +388,14 @@ function ask(k) {
   if (!a.free && S.qLeft <= 0) return;
   if (!a.free) S.qLeft--;
   S.asked.add(k); D.timeLeft -= CFG.questionCost;
-  say('q', `判官：${a.say || a.q.replace('问', '') + '？'}`);
+  say('q', `主事：${a.say || a.q.replace('问', '') + '？'}`);
   let txt = a.text;
   const fs = a.fields || (a.field ? [a.field] : []);
   fs.forEach((f) => {
     if (txt.includes(f.text)) txt = txt.replace(f.text, `<span class="field" data-key="${f.key}">${f.text}</span>`);
     else txt += ` <span class="field" data-key="${f.key}">〔${f.text}〕</span>`;
   });
-  say('a', `亡魂：${txt}`);
+  say('a', `当事人：${txt}`);
   setBubble(a.text);
   if (a.choices) offerChoices(a.choices);
   if (S.soul.bribe && !S.bribeOffered) offerBribe();
@@ -402,8 +410,8 @@ function offerChoices(choices) {
     const c = list[+b.dataset.c];
     div.remove();
     const m = c.label.match(/^（(.+?)）(.*)$/);
-    if (m) { say('sys', `你${m[1]}。`); if (m[2]) say('q', `判官：${m[2]}`); }
-    else if (c.label.startsWith('“')) say('q', `判官：${c.label}`);
+    if (m) { say('sys', `你${m[1]}。`); if (m[2]) say('q', `主事：${m[2]}`); }
+    else if (c.label.startsWith('“')) say('q', `主事：${c.label}`);
     else say('sys', `你${c.label}。`);
     c.effect && c.effect(G);
     if (G.story.truth) collect('npcs', 'shenmo', { name: '沈墨' });
@@ -414,20 +422,20 @@ function offerChoices(choices) {
 
 function offerBribe() {
   S.bribeOffered = true;
-  const div = say('bribe', `亡魂压低声音：“大人……小人另有冥币 <b>${S.soul.bribe}</b> 贯孝敬，求大人开恩。”
+  const div = say('bribe', `来者压低声音：“大人……另备了银钱 <b>${S.soul.bribe}</b> 文孝敬，求大人行个方便。”
     <div class="q-row" style="margin-top:6px"><button class="btn" data-b="take">收下</button><button class="btn" data-b="no">拒绝</button></div>`);
   div.querySelectorAll('button').forEach((b) => b.onclick = () => {
     if (b.dataset.b === 'take') {
       S.bribeTaken = true; G.money += S.soul.bribe; G.bribeCount++; sound.play('coin');
       if (Math.random() < 0.2) G.bribes.push({ expose: G.day + 1 + Math.floor(Math.random() * 10) });
-      say('sys', `你不动声色地收下了冥币。（冥币 +${S.soul.bribe}）`);
+      say('sys', `你不动声色地收下了银钱。（俸禄 +${S.soul.bribe}）`);
     } else say('sys', '你拂袖拒绝。');
     div.querySelector('.q-row').remove(); hud();
   });
 }
 
 const REVEAL_TEXT = {
-  huapi: '人皮之下，竟是一张青面獠牙的鬼脸！',
+  huapi: '画皮之下，竟是一张青面獠牙的妖脸！',
   jingguai: '镜中映出一只拖着长尾的狐狸！',
   luosha: '灯影里没有血肉，只有一副弯喙利爪的鸟骨——是罗刹鸟！',
 };
@@ -439,12 +447,12 @@ function useArtifact(id) {
   const soul = S.soul, k = soul.kind;
   // 用不上的情形不耗次数
   if (id === 'shicheng' && !isMonk(soul)) { toast('此人并非修行者，师承镜照不出什么。'); return; }
-  if (id === 'panguan' && k === 'normal' && !soul.tampered && soul.docs.transfer) { toast('冥籍并无可改之处。'); return; }
+  if (id === 'panguan' && k === 'normal' && !soul.tampered && soul.docs.transfer) { toast('卷宗并无可补正之处。'); return; }
   D.usesLeft[id]--; D.timeLeft -= CFG.artifactCost;
   if (a.consumable) { G.items[id]--; if (G.items[id] <= 0) delete G.items[id]; }
   const proof = (msg) => {
     S.evidence = a.name; sound.play('reveal'); hall.shake();
-    say('sys', msg); toast(`${a.name}：已得法宝之证`, 'good');
+    say('sys', msg); toast(`${a.name}：已得案具之证`, 'good');
   };
   const nothing = (msg) => { say('sys', msg); sound.play('chime'); };
 
@@ -454,9 +462,9 @@ function useArtifact(id) {
       hall.paintSoul(soul.face, { ...soulLook(soul), reveal: k });
       proof(`${a.name}光芒大作——${REVEAL_TEXT[k]}`);
     } else if (id === 'huisu') {
-      proof(`香烟缭绕，映出一段记忆：灵堂上供着的牌位，写的正是「${soul.regName}」——他在给自己冒名的那个人上香。`);
+      proof(`香烟缭绕，映出一段旧忆：真正的「${soul.regName}」躺在路边雪里，他正从那人怀中摸走一册卷宗。`);
     } else if (id === 'huozi') {
-      proof('拓本上的火字簿记录与这份移交文书对不上：城隍那天根本没移交过这个人。');
+      proof('旧档拓本与这份文牒对不上：县里那天根本没移送过这个人。');
     }
   } else if (id === 'shicheng') {
     if (k !== 'normal') proof('镜中空空如也：此人从未拜过师，所谓修行，全是假借。');
@@ -468,18 +476,18 @@ function useArtifact(id) {
     if (soul.tampered) {
       S.weighed = true; sound.play('clue');
       say('sys', `天平沉沉一坠：称得善恶 <b>${soul.realPoints > 0 ? '+' : ''}${soul.realPoints}</b>，簿上却写着 ${soul.points > 0 ? '+' : ''}${soul.points}。此簿被人改过。`);
-      toast('善恶天平称出改簿，留府后算两名人证', 'good');
+      toast('善恶天平称出改簿，暂缓后算两名人证', 'good');
     } else nothing(`天平称得 ${soul.points > 0 ? '+' : ''}${soul.points}，与簿相符。`);
   } else if (id === 'panguan') {
     if (k !== 'normal') {
       soul.opt.transfer = true; rebuildDocs(soul); G.faith -= 15;
-      say('sys', '你提笔替他补全了冥籍。笔尖落下时，他嘴角动了一下——你替一个伪人圆了身份。（信仰 −15）'); sound.play('wrong');
+      say('sys', '你提笔替他补全了卷宗。笔尖落下时，他嘴角动了一下——你替一个异客圆了身份。（口碑 −15）'); sound.play('wrong');
     } else if (soul.tampered) {
       soul.points = soul.realPoints; soul.tampered = null; G.story.penFixed = (G.story.penFixed || 0) + 1; rebuildDocs(soul);
-      nothing(`你蘸朱砂，把善恶点改回 ${soul.points > 0 ? '+' : ''}${soul.points}。此魂可照常发落了。`);
+      nothing(`你蘸朱砂，把善恶点改回 ${soul.points > 0 ? '+' : ''}${soul.points}。此人可照常归卷了。`);
     } else {
       soul.opt.transfer = true; rebuildDocs(soul);
-      nothing('你提笔补录了城隍移交文书。此魂不必再留府了。');
+      nothing('你提笔补录了移案文牒。此人不必再暂缓了。');
     }
   } else {
     nothing(`${a.name}照过，并无异样。`);
@@ -561,11 +569,11 @@ function clearLink(now = false) {
   setTimeout(() => { if (!link) layer.innerHTML = ''; }, 500);
 }
 
-/** 按两端当前的位置重画连线（亡魂在漂、文书被拖动时每帧调用）。两端找不到时返回 false */
+/** 按两端当前的位置重画连线（当事人在漂、文书被拖动时每帧调用）。两端找不到时返回 false */
 function layoutLink() {
   if (!link) return false;
   const app = $('#app').getBoundingClientRect();
-  // 每一端：亡魂本人的形貌直接指到脸上，其余指到字段边缘，不压住字
+  // 每一端：当事人本人的形貌直接指到脸上，其余指到字段边缘，不压住字
   const end = (k) => {
     if (k === 'soul.face') { const h = hall.soulHeadPos(); return { x: h.x - app.left, y: h.y - app.top, r: 34, face: true }; }
     const e = [...document.querySelectorAll(`[data-key="${k}"]`)].find((x) => x.offsetParent);
@@ -591,7 +599,7 @@ function layoutLink() {
   return true;
 }
 
-// ---------------- 观其形貌：把亡魂拉近细看，和冥籍画像并排 ----------------
+// ---------------- 观其形貌：把来者拉近细看，和卷宗画像并排 ----------------
 function openInspect() {
   if (!S || S.busy || isModalOpen()) return;
   const wasRunning = D.running;
@@ -600,9 +608,9 @@ function openInspect() {
     <h2>观其形貌</h2>
     <div class="inspect">
       <figure><canvas id="ins-soul" width="300" height="360"></canvas><figcaption>本人</figcaption></figure>
-      <figure><canvas id="ins-reg" width="300" height="360"></canvas><figcaption>冥籍画像</figcaption></figure>
+      <figure><canvas id="ins-reg" width="300" height="360"></canvas><figcaption>卷宗画像</figcaption></figure>
     </div>
-    <p class="inspect-hint">细看眉眼、胡须、痣、脸型。画皮鬼耳后有缝线；精怪袍底、袖口会露出破绽，罗刹鸟的影子不对。</p>
+    <p class="inspect-hint">细看眉眼、胡须、痣、脸型。画皮妖耳后有缝线；精怪袍底、袖口会露出破绽，罗刹鸟身后的影子不对。</p>
     <div class="actions">
       <button class="btn" id="ins-close">合上</button>
       <button class="btn primary" id="ins-cmp">比对画像与本人</button>
@@ -610,9 +618,9 @@ function openInspect() {
     // 本人：从立绘贴图里裁出头肩，放大
     const src = hall.soulCanvas;
     const c1 = el.querySelector('#ins-soul').getContext('2d');
-    c1.fillStyle = '#16211c'; c1.fillRect(0, 0, 300, 360);
+    c1.fillStyle = '#59608c'; c1.fillRect(0, 0, 300, 360);
     c1.drawImage(src, 106, 0, 300, 360, 0, 0, 300, 360);
-    // 冥籍画像（同一套画法，放大）
+    // 卷宗画像（同一套画法，放大）
     const reg = el.querySelector('#ins-reg');
     drawDocPortrait(reg, soul.regFace);
     el.querySelector('#ins-close').onclick = () => { closeModal(); D.running = wasRunning; };
@@ -625,22 +633,22 @@ $('#look-btn').addEventListener('click', (e) => {
   e.stopPropagation(); openInspect();
 });
 
-// ---------------- 下判 ----------------
-const VERDICT_HINT = { 天道: '+60 以上', 人道: '+20 ~ +59', 修罗道: '0 ~ +19', 畜生道: '−1 ~ −29', 饿鬼道: '−30 ~ −59', 地狱道: '−60 以下', 留府待审: '', 放行还阳: '', 收押伪人: '' };
+// ---------------- 归卷 ----------------
+const VERDICT_HINT = { 旌善卷: '+60 以上', 善卷: '+20 ~ +59', 平卷: '0 ~ +19', 过卷: '−1 ~ −29', 恶卷: '−30 ~ −59', 重恶卷: '−60 以下', 暂缓归卷: '', 放行归家: '', 扣留异客: '' };
 function openVerdict() {
   if (!S || S.busy || isModalOpen()) return;
   setCompare(false);
   const canDetain = S.clues.length >= 2 || !!S.evidence;
   let chosen = null;
   modal(`
-    <h2>判 书</h2>
-    <p style="text-align:center;font-size:13px;color:#6c5638">选定去向，盖印即定案，不可撤回。</p>
+    <h2>归 卷</h2>
+    <p style="text-align:center;font-size:13px;color:#6c5638">选定归入哪一卷，盖印即定案，不可撤回。</p>
     <div class="verdict-grid">
       ${VERDICTS.map((v) => {
         let dis = false, note = VERDICT_HINT[v];
-        if (v === '收押伪人') note = canDetain ? '证据已足' : `疑点 ${S.clues.length}/2 · 押错重罚`;
-        if (v === '留府待审') { dis = D.holds >= CFG.holdCap; note = `候审监 ${D.holds}/${CFG.holdCap}`; }
-        if (v === '放行还阳' && G.day < 6) { dis = true; note = '第六日起'; }
+        if (v === '扣留异客') note = canDetain ? '证据已足' : `疑点 ${S.clues.length}/2 · 错扣重罚`;
+        if (v === '暂缓归卷') { dis = D.holds >= CFG.holdCap; note = `厢房 ${D.holds}/${CFG.holdCap}`; }
+        if (v === '放行归家' && G.day < 6) { dis = true; note = '第六日起'; }
         return `<button data-v="${v}" ${dis ? 'disabled' : ''}>${v}<small>${note}</small></button>`;
       }).join('')}
     </div>
@@ -664,17 +672,17 @@ function openVerdict() {
 }
 
 function explain(soul, correct) {
-  const kindName = { maoming: '冒名顶替者', huapi: '画皮鬼', weizao: '伪造文书者', jingguai: '精怪', luosha: '罗刹鸟' }[soul.kind];
-  if (correct === '收押伪人') return `此乃${kindName}，应当收押。`;
-  if (correct === '留府待审') {
-    if (soul.tampered) return `善恶点 ${soul.points > 0 ? '+' : ''}${soul.points}，事迹却是「${soul.deeds.join('」「')}」，簿或遭篡改，应留府待审。`;
-    if (!soul.docs.transfer && G.day >= 3) return '缺城隍移交文书，应留府待审。';
+  const kindName = { maoming: '冒名顶替者', huapi: '画皮妖', weizao: '伪造文书者', jingguai: '精怪', luosha: '罗刹鸟' }[soul.kind];
+  if (correct === '扣留异客') return `此乃${kindName}，应当扣留。`;
+  if (correct === '暂缓归卷') {
+    if (soul.tampered) return `善恶点 ${soul.points > 0 ? '+' : ''}${soul.points}，事迹却是「${soul.deeds.join('」「')}」，簿或遭篡改，应暂缓归卷。`;
+    if (!soul.docs.transfer && G.day >= 3) return '缺移案文牒，应暂缓归卷。';
     if (D.daily?.kind === 'remap') return D.daily.text;
-    return '按今日日规，缺所需文书，应留府待审。';
+    return '按今日日规，缺所需文书，应暂缓归卷。';
   }
-  if (correct === '放行还阳') return `享年${cn(soul.age)}未及阳寿${cn(soul.yangshou)}，又非横死，乃误勾之魂，应放行还阳。`;
+  if (correct === '放行归家') return `年岁${cn(soul.age)}未到约期${cn(soul.yangshou)}，案由又非急案，乃误传之人，应放行归家。`;
   let s = `善恶点 ${soul.points > 0 ? '+' : ''}${soul.points}，应入${correct}。`;
-  if (D.daily?.kind === 'remap' && D.dailyValid) s += '（已按今日日规改道）';
+  if (D.daily?.kind === 'remap' && D.dailyValid) s += '（已按今日日规改归）';
   return s;
 }
 
@@ -683,28 +691,32 @@ async function judge(v) {
   S.busy = true;
   const correct = correctVerdict(soul, { day: G.day, daily: D.daily, dailyValid: D.dailyValid });
   const ok = v === correct;
-  if (v === '留府待审') D.holds++;
+  if (v === '暂缓归卷') D.holds++;
   D.results.push({ soul, verdict: v, correct, ok, bribe: S.bribeTaken });
-  if (soul.tampered) { if (v === '留府待审') G.story.witnesses += S.weighed ? 2 : 1; else if (v !== '收押伪人') G.story.tamperPassed++; }
+  // 善恶簿归档：只留最近 60 宗
+  G.archive.push({ day: G.day, name: soul.regName, from: soul.hometown, job: soul.job, age: soul.age, cause: soul.cause, face: soul.face,
+    kind: soul.kind, points: soul.points, deeds: soul.deeds, v, ok, correct, why: explain(soul, correct), clues: S.clues.slice(0, 4), said: soul.answers.cause?.text || '' });
+  if (G.archive.length > 60) G.archive.shift();
+  if (soul.tampered) { if (v === '暂缓归卷') G.story.witnesses += S.weighed ? 2 : 1; else if (v !== '扣留异客') G.story.tamperPassed++; }
   soul.onJudge && soul.onJudge(G, v);
-  if (soul.kind !== 'normal' && v !== '收押伪人') G.consecutiveRelease++;
+  if (soul.kind !== 'normal' && v !== '扣留异客') G.consecutiveRelease++;
   else if (soul.kind !== 'normal') G.consecutiveRelease = 0;
   setBubble(null); clearLink(true);
-  sound.play('whoosh', { dark: v === '地狱道' || v === '收押伪人' });
+  sound.play('whoosh', { dark: v === '重恶卷' || v === '扣留异客' });
   await hall.soulExit(v);
   // 典藏馆
-  if (v === '收押伪人' && soul.kind !== 'normal') collect('kinds', soul.kind, { face: soul.face, regFace: soul.regFace, job: soul.job, seal: soul.sealCounty });
+  if (v === '扣留异客' && soul.kind !== 'normal') collect('kinds', soul.kind, { face: soul.face, regFace: soul.regFace, job: soul.job, seal: soul.sealCounty });
   if (soul.story) collect('souls', soul.story, { face: soul.face, name: soul.name });
-  if (correct === '放行还阳' && v === '放行还阳') collect('souls', 'wugou', { face: soul.face, name: soul.name });
-  if (soul.tampered && v === '留府待审') collect('souls', 'tamper', { face: soul.face, name: soul.name });
+  if (correct === '放行归家' && v === '放行归家') collect('souls', 'wugou', { face: soul.face, name: soul.name });
+  if (soul.tampered && v === '暂缓归卷') collect('souls', 'tamper', { face: soul.face, name: soul.name });
   if (!ok) {
     sound.play('wrong');
     const n = D.results.filter((r) => !r.ok).length;
-    const pen = n > CFG.freeErrors ? `本日第${cn(n)}次误判，结算时扣罚。` : `本日第${cn(n)}次误判，暂且警示。`;
+    const pen = n > CFG.freeErrors ? `本日第${cn(n)}次误断，结算时扣罚。` : `本日第${cn(n)}次误断，暂且警示。`;
     let why = explain(soul, correct);
-    if (v === '收押伪人' && soul.kind === 'normal') why = '此魂并非伪人，乃是冤押！结算时重罚。 ' + why;
-    if (D.fake && !D.refuted && D.daily) why += ' 另：今日诏书印信有误，乃是伪诏，不应遵从。';
-    toast(`<b>阴律司警示</b><br>判为「${v}」有误。${why}<br><small>${pen}</small>`, 'warn');
+    if (v === '扣留异客' && soul.kind === 'normal') why = '此人并非异客，乃是错扣！结算时重罚。 ' + why;
+    if (D.fake && !D.refuted && D.daily) why += ' 另：今日日规印信有误，是假造的，不应遵从。';
+    toast(`<b>总馆驳回</b><br>归入「${v}」有误。${why}<br><small>${pen}</small>`, 'warn');
   }
   S = null;
   D.idx++;
@@ -713,7 +725,7 @@ async function judge(v) {
   nextSoul();
 }
 
-// ---------------- 退堂结算 ----------------
+// ---------------- 闭馆结算 ----------------
 function endShift() {
   sound.stopMusic(); sound.play('gong');
   D.running = false; S = null; setCompare(false);
@@ -724,26 +736,26 @@ function endShift() {
   const R = D.results;
   const correct = R.filter((r) => r.ok);
   const wrong = R.filter((r) => !r.ok);
-  const caught = correct.filter((r) => r.verdict === '收押伪人').length;
-  const released = R.filter((r) => r.soul.kind !== 'normal' && r.verdict !== '收押伪人').length;
+  const caught = correct.filter((r) => r.verdict === '扣留异客').length;
+  const released = R.filter((r) => r.soul.kind !== 'normal' && r.verdict !== '扣留异客').length;
   const lines = [];
   const add = (label, money = 0, life = 0, faith = 0) => { lines.push({ label, money, life, faith }); G.money += money; G.life += life; G.faith += faith; };
 
-  add(`正确裁决 ${correct.length} 件`, (correct.length - caught) * 5 + caught * 15, Math.min(8, correct.length), correct.length * 2);
-  if (caught) lines.push({ label: `　其中识破伪人 ${caught} 名（每名 +15 冥币）`, money: 0, life: 0, faith: 0 });
+  add(`归卷无误 ${correct.length} 宗`, (correct.length - caught) * 5 + caught * 15, Math.min(8, correct.length), correct.length * 2);
+  if (caught) lines.push({ label: `　其中识破异客 ${caught} 名（每名俸禄 +15）`, money: 0, life: 0, faith: 0 });
   let warned = 0;
   wrong.forEach((r) => {
-    // 把良魂当伪人收押：冤案，不在警示额度内，信仰损失更重
-    if (r.verdict === '收押伪人' && r.soul.kind === 'normal') {
-      add(`冤押良魂：${r.soul.name}（应${r.correct}）`, -15, -6, -15);
+    // 把良人当异客扣留：冤案，不在警示额度内，口碑损失更重
+    if (r.verdict === '扣留异客' && r.soul.kind === 'normal') {
+      add(`错扣良人：${r.soul.name}（应${r.correct}）`, -15, -6, -15);
       return;
     }
     const punished = warned++ >= CFG.freeErrors;
     const isRelease = r.soul.kind !== 'normal';
-    add(`误判：${r.soul.name}（判${r.verdict}，应${r.correct}）${punished ? '' : ' · 警示'}`,
+    add(`误断：${r.soul.name}（归${r.verdict}，应${r.correct}）${punished ? '' : ' · 警示'}`,
       punished ? -10 : 0, punished ? (isRelease ? -6 : -4) : 0, -5);
   });
-  // 六道平衡
+  // 六卷平衡
   const cats = VERDICTS;
   const cnt = (arr) => Object.fromEntries(cats.map((c) => [c, arr.filter((x) => x === c).length]));
   let balance = 1;
@@ -752,63 +764,102 @@ function endShift() {
     balance = 1 - 0.5 * cats.reduce((s, c) => s + Math.abs(a[c] - t[c]) / R.length, 0);
   }
   G.balanceSum += balance; G.balanceDays++;
-  if (balance < 0.5) add(`六道失衡（${Math.round(balance * 100)}%），天象异变`, 0, -5, -10);
-  // 轮回效率
+  if (balance < 0.5) add(`归卷失衡（${Math.round(balance * 100)}%），卷柜大乱`, 0, -5, -10);
+  // 理卷效率
   const eff = D.souls.length ? R.length / D.souls.length : 1;
-  if (eff < 0.6) add(`轮回效率低（${Math.round(eff * 100)}%），亡魂积压`, 0, 0, -10);
+  if (eff < 0.6) add(`理卷太慢（${Math.round(eff * 100)}%），来客积压`, 0, 0, -10);
   // 开销
-  add('灵差薪资', -20); add('香火', -10);
+  add('馆役薪资', -20); add('灯油修缮', -10);
   // 受贿揭发
-  G.bribes.filter((b) => b.expose === G.day).forEach(() => add('阴律司巡查：受贿事发', 0, 0, -50));
+  G.bribes.filter((b) => b.expose === G.day).forEach(() => add('总馆巡查：受贿事发', 0, 0, -50));
   G.bribes = G.bribes.filter((b) => b.expose > G.day);
   // 欠薪
-  if (G.money < 0) { G.debtDays++; if (G.debtDays >= 2) add('欠薪多日，灵差怠工', 0, -5, 0); } else G.debtDays = 0;
+  if (G.money < 0) { G.debtDays++; if (G.debtDays >= 2) add('欠薪多日，馆役怠工', 0, -5, 0); } else G.debtDays = 0;
   G.life = Math.min(100, G.life); G.faith = Math.max(0, Math.min(1000, G.faith));
   G.totalJudged += R.length; G.totalCorrect += correct.length;
   hud();
+  const gained = collectBooks({ acc: R.length ? correct.length / R.length : 0, caught });
 
   const ending = checkEnding(false);
-  // 账簿左页：本日审判；右页：阴寿、信仰、六道去向、开支
+  // 账簿左页：本日核验；右页：存续、口碑、六卷去向、开支
   const sign = (n) => (n > 0 ? '+' : '') + n;
   const sum = (k) => lines.reduce((t, l) => t + (l[k] > 0 ? l[k] : 0), 0);
   const costs = lines.filter((l) => l.money < 0 || l.life < 0 || l.faith < 0);
   const wrongN = R.filter((r) => !r.ok).length;
-  // 六道去向重心：0 天道 … 5 地狱道
+  // 六卷去向重心：0 旌善卷 … 5 重恶卷
   const idx = (arr) => { const xs = arr.map((v) => PATHS.indexOf(v)).filter((i) => i >= 0); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
   const lean = idx(R.map((r) => r.verdict)), should = idx(R.map((r) => r.correct));
   const mark = (i, hollow) => (i == null ? '' : `<b style="left:${((i + 0.5) / 6) * 100}%;${hollow ? 'background:transparent;box-shadow:0 0 0 2px var(--ink)' : ''}"></b>`);
   const row = (ico, lbl, val, neg) => `<div class="ledger-row"><span class="ico">${ico}</span><span class="lbl">${lbl}</span><span class="val${neg ? ' neg' : ''}">${val}</span></div>`;
-  modal(`
-    <h2>第${cn(G.day)}日 · 班次结算</h2>
+  const page = `
+    <h2>第${cn(G.day)}日 · 今日结算</h2>
     <div class="ledger">
       <div class="ledger-page">
-        ${row('判', '审判准确率', `${R.length ? Math.round(correct.length / R.length * 100) : 100}%`, R.length && correct.length / R.length < 0.8)}
-        ${row('过', '过堂亡魂', `${R.length} / ${D.souls.length}`, eff < 0.6)}
-        ${row('伪', '识破伪人', `${caught} 名`)}
-        ${released ? row('漏', '放走伪人', `${released} 名`, true) : ''}
-        ${wrongN ? row('误', '误判', `${wrongN} 件`, true) : ''}
-        ${row('币', '冥币所得', `+${sum('money')}`)}
-        <div class="ledger-notes">${lines.filter((l) => !costs.includes(l) || l.label.startsWith('误判') || l.label.startsWith('冤押')).map((l) => {
-          const m = l.label.match(/^(误判|冤押良魂)：(.+?)（(.+)）(.*)$/);
+        ${row('准', '核验准确率', `${R.length ? Math.round(correct.length / R.length * 100) : 100}%`, R.length && correct.length / R.length < 0.8)}
+        ${row('卷', '审结案卷', `${R.length} / ${D.souls.length}`, eff < 0.6)}
+        ${row('异', '识破异客', `${caught} 名`)}
+        ${released ? row('漏', '放走异客', `${released} 名`, true) : ''}
+        ${wrongN ? row('误', '误断', `${wrongN} 件`, true) : ''}
+        ${row('俸', '理卷俸禄', `+${sum('money')}`)}
+        <div class="ledger-notes">${lines.filter((l) => !costs.includes(l) || l.label.startsWith('误断') || l.label.startsWith('错扣')).map((l) => {
+          const m = l.label.match(/^(误断|错扣良人)：(.+?)（(.+)）(.*)$/);
           const lbl = m ? `<b>${m[1]}</b> ${m[2]}<small>${m[3]}${m[4]}</small>` : l.label;
-          const eff = [l.money && `冥币 ${sign(l.money)}`, l.life && `阴寿 ${sign(l.life)}`, l.faith && `信仰 ${sign(l.faith)}`].filter(Boolean).join(' ');
+          const eff = [l.money && `俸禄 ${sign(l.money)}`, l.life && `存续 ${sign(l.life)}`, l.faith && `口碑 ${sign(l.faith)}`].filter(Boolean).join(' ');
           return `<div class="note"><span class="lbl">${lbl}</span><span class="eff${l.money < 0 || l.life < 0 || l.faith < 0 ? ' neg' : ''}">${eff}</span></div>`;
         }).join('')}</div>
       </div>
       <div class="ledger-page">
-        <div class="bar-head">阴寿<small>${G.life} / 100</small></div>
+        <div class="bar-head">存续<small>${G.life} / 100</small></div>
         <div class="bar"><i style="width:${Math.max(0, G.life)}%"></i></div>
-        <div class="bar-head">信仰<small>${G.faith} / 1000</small></div>
+        <div class="bar-head">口碑<small>${G.faith} / 1000</small></div>
         <div class="bar"><i style="width:${G.faith / 10}%;background:linear-gradient(#c9a45c,#8a6d3a)"></i></div>
-        <div class="bar-head">六道去向<small>平衡 ${Math.round(balance * 100)}%</small></div>
+        <div class="bar-head">归卷秩序<small>平衡 ${Math.round(balance * 100)}%</small></div>
         <div class="bar six"><span></span><span></span><span></span><span></span><span></span><span></span>${mark(should, true)}${mark(lean)}</div>
-        <div class="bar-legend"><span>天</span><span>人</span><span>修罗</span><span>畜</span><span>饿鬼</span><span>地狱</span></div>
-        ${costs.filter((l) => !l.label.startsWith('误判') && !l.label.startsWith('冤押')).map((l) => `<div class="ledger-row minor"><span class="lbl">${l.label}</span><span class="val neg">${[l.money && `冥币 ${sign(l.money)}`, l.life && `阴寿 ${sign(l.life)}`, l.faith && `信仰 ${sign(l.faith)}`].filter(Boolean).join(' ')}</span></div>`).join('')}
-        <div class="ledger-row"><span class="lbl">结余冥币</span><span class="val${G.money < 0 ? ' neg' : ''}">${G.money}</span></div>
+        <div class="bar-legend"><span>旌善</span><span>善</span><span>平</span><span>过</span><span>恶</span><span>重恶</span></div>
+        ${gained.length ? `<div class="gain"><b>新获典藏</b>${gained.map((b) => `<span>《${b.name}》</span>`).join('')}</div>` : ''}
+        ${costs.filter((l) => !l.label.startsWith('误断') && !l.label.startsWith('错扣')).map((l) => `<div class="ledger-row minor"><span class="lbl">${l.label}</span><span class="val neg">${[l.money && `俸禄 ${sign(l.money)}`, l.life && `存续 ${sign(l.life)}`, l.faith && `口碑 ${sign(l.faith)}`].filter(Boolean).join(' ')}</span></div>`).join('')}
+        <div class="ledger-row"><span class="lbl">结余俸禄</span><span class="val${G.money < 0 ? ' neg' : ''}">${G.money}</span></div>
       </div>
     </div>
-    <div class="actions"><button class="btn primary" id="next">${ending ? '……' : '入夜'}</button></div>`,
-  (el) => el.querySelector('#next').onclick = () => (ending === 'finale' ? showFinale() : ending ? showEnding(ending) : night()), 'night');
+    <div class="actions"><button class="btn" id="arch">查阅归档</button><button class="btn primary" id="next">${ending ? '……' : '入夜'}</button></div>`;
+  const show = () => modal(page, (el) => {
+    el.querySelector('#arch').onclick = () => openArchive(show);
+    el.querySelector('#next').onclick = () => (ending === 'finale' ? showFinale() : ending ? showEnding(ending) : night());
+  }, 'night');
+  show();
+}
+
+// ---------------- 善恶簿归档：左边一排卷屉，右边摊开那一宗 ----------------
+function openArchive(back, sel = null, page = 0) {
+  const list = [...(G.archive || [])].reverse();
+  const PER = 7, pages = Math.max(1, Math.ceil(list.length / PER));
+  const at = sel ?? 0, r = list[at];
+  const KIND = { maoming: '实为冒名者', huapi: '实为画皮妖', weizao: '实为伪造文书者', jingguai: '实为精怪', luosha: '实为罗刹鸟' };
+  const pts = (n) => (n > 0 ? '+' : '') + n;
+  const drawers = list.slice(page * PER, page * PER + PER).map((x, i) => {
+    const n = page * PER + i;
+    return `<button class="drawer${n === at ? ' sel' : ''}" data-i="${n}"><span>${x.name}<small>第${cn(x.day)}日 · ${x.cause}</small></span></button>`;
+  }).join('');
+  const book = r ? `
+    <div class="ledger-page arch-left"><h3>${r.name}</h3><canvas width="168" height="210"></canvas>
+      <p><b>籍贯</b>${r.from}县</p><p><b>营生</b>${r.job} · ${cn(r.age)}岁</p><p><b>自述案由</b>${r.said}</p></div>
+    <div class="ledger-page arch-right"><h3>核验结论</h3>
+      <p class="arch-truth">${KIND[r.kind] || '确系本人'}</p>
+      <h4>归卷依据</h4>
+      <p>${r.deeds.join('、')}</p><p>善恶合计 <b>${pts(r.points)}</b></p>
+      ${r.clues.length ? r.clues.map((c) => `<p class="arch-clue">${c}</p>`).join('') : ''}
+      ${r.ok ? '' : `<p class="arch-bad">误断：${r.why}</p>`}
+      <div class="arch-stamp ${r.ok ? '' : 'bad'}">${r.v}</div></div>` : '<div class="ledger-page" style="grid-column:1/3"><p style="text-align:center;margin-top:120px">善恶簿上还没有审结的案卷。</p></div>';
+  modal(`<h2>归档查阅</h2>
+    <div class="archive"><div class="drawers">${drawers}
+      ${pages > 1 ? `<div class="pager"><button class="btn" data-p="-1" ${page ? '' : 'disabled'}>◂</button><span>${page + 1} / ${pages}</span><button class="btn" data-p="1" ${page < pages - 1 ? '' : 'disabled'}>▸</button></div>` : ''}</div>
+      <div class="ledger">${book}</div></div>
+    <div class="actions"><button class="btn primary" id="arch-back">返回案馆</button></div>`, (el) => {
+    if (r) drawDocPortrait(el.querySelector('.arch-left canvas'), r.face);
+    el.querySelectorAll('.drawer').forEach((b) => b.onclick = () => { sound.play('paper'); openArchive(back, +b.dataset.i, page); });
+    el.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = page + +b.dataset.p; openArchive(back, p * PER, p); });
+    el.querySelector('#arch-back').onclick = back;
+  }, 'night');
 }
 
 function night() {
@@ -831,45 +882,42 @@ function nightEvent(ev, done) {
   }), 'night');
 }
 
-const MENGPO_LINES = [
-  '判官大人又来了？汤是不卖给你的，法宝倒有几件。',
-  '这几件宝贝都有来历，书上写着呢。贵是贵了些，总比判错了强。',
-  '夜深了，喝口热的？……哦，你还不能喝。',
-  '崔府君前几日也来过，买了一盒朱砂。掺金的那种。',
+const SHOP_LINES = [
+  '主事大人又来了？茶是不卖给你的，案具倒有几件。',
+  '这几件都有来历，书上写着呢。贵是贵了些，总比归错了卷强。',
+  '夜深了，喝口热茶？……案馆的灯，方圆十里就你这一盏还亮着。',
+  '崔司簿前几日也来过，买了一盒朱砂。掺金的那种。',
 ];
 function shop(selId = null) {
-  collect('npcs', 'mengpo', { name: '孟婆' });
+  collect('npcs', 'liu', { name: '柳三娘' });
   const avail = ARTIFACTS.filter((a) => a.unlock <= G.day);
-  const soon = ARTIFACTS.filter((a) => a.unlock > G.day).slice(0, 2);
-  const line = G.day >= 26 && G.story.goldInk ? MENGPO_LINES[3] : MENGPO_LINES[G.day % 3];
+  const line = G.day >= 26 && G.story.goldInk ? SHOP_LINES[3] : SHOP_LINES[G.day % 3];
   const priceOf = (a) => {
     const lv = G.items[a.id] || 0;
-    if (a.consumable) return { lv, price: a.price, label: `买一根 · ${a.price}`, dis: G.money < a.price, info: lv ? `余 ${lv} 根` : '未购' };
+    if (a.consumable) return { lv, price: a.price, dis: G.money < a.price, info: lv ? `余 ${lv} 根` : '未购' };
     const price = lv === 0 ? a.price : a.price * lv;
-    return { lv, price, label: lv === 0 ? `购置 · ${price}` : lv >= 3 ? '已满级' : `升级 · ${price}`, dis: lv >= 3 || G.money < price,
+    return { lv, price, dis: lv >= 3 || G.money < price,
       info: lv ? `${lv} 级 · 每日 ${a.uses + lv - 1} 次` : `每日 ${a.uses} 次` };
   };
   const sel = avail.find((a) => a.id === selId) || avail[0];
-  let detail = '<p style="text-align:center">法宝阁尚未开张（第五日起）。</p>';
-  if (sel) {
-    const p = priceOf(sel);
-    detail = `<h3>${sel.name}</h3><div class="pic">${artIcon(sel, 88)}</div>
-      <dl><dt>类型</dt><dd>${sel.consumable ? '消耗品' : '法器'} · ${p.info}</dd>
-      <dt>效果</dt><dd>${sel.desc}</dd><dt>出处</dt><dd>${sel.src}</dd></dl>
-      <div class="buy"><button class="btn primary" data-buy="${sel.id}" data-p="${p.price}" ${p.dis ? 'disabled' : ''}>${p.label}</button></div>`;
-  }
-  modal(`
-    <h2>法宝阁</h2>
-    <div class="npc-row">${portrait('mengpo', '孟婆')}<div class="npc-say"><b>孟婆</b>${line}</div></div>
-    <p style="text-align:center">冥币 <b>${G.money}</b></p>
-    <div class="shop">
-      <div class="shop-tags">
-        ${avail.map((a) => `<div class="shop-tag${a === sel ? ' sel' : ''}" data-sel="${a.id}">${artIcon(a, 56)}${a.name}<small>${priceOf(a).info}</small></div>`).join('')}
-        ${soon.map((a) => `<div class="shop-tag locked"><span class="art-glyph">?</span>${a.name}<small>第${cn(a.unlock)}日进货</small></div>`).join('')}
-      </div>
-      <div class="frame-paper shop-detail">${detail}</div>
+  const p = sel && priceOf(sel);
+  const pic = (a) => `<img src="./assets/icons/${a.id}.webp" alt="">`;
+  modal(`<div class="store">
+    <div class="store-keeper"></div>
+    <div class="store-say"><b>柳三娘</b>${sel ? line : '铺子第五日才开张。先回去歇着吧，主事大人。'}</div>
+    <div class="trays">
+      ${avail.map((a) => `<button class="tray${a === sel ? ' sel' : ''}" data-sel="${a.id}">${pic(a)}<span class="tag">${a.name}<i>${priceOf(a).lv >= 3 && !a.consumable ? '已满' : priceOf(a).price}</i></span></button>`).join('')}
+      ${ARTIFACTS.filter((a) => a.unlock > G.day).map((a) => `<div class="tray locked">${pic(a)}<span class="tag">第${cn(a.unlock)}日到货</span></div>`).join('')}
     </div>
-    <div class="actions"><button class="btn" id="codex">志怪典藏馆</button><button class="btn primary" id="sleep">就寝 · 进入第${cn(G.day + 1)}日</button></div>`,
+    <div class="store-money">俸禄 <b>${G.money}</b></div>
+    <div class="store-card">
+      ${sel ? `<h3>${sel.name}</h3><div class="big-pic" style="background-image:url(./assets/icons/${sel.id}.webp)"></div>
+        <p class="use">${sel.desc}</p>
+        <div class="rule"><b>${sel.consumable ? '消耗品' : '常备案具'}</b>${p.info}<br>出处：${sel.src}</div>
+        <div class="meta"><span>持有 <b>${sel.consumable ? p.lv : p.lv ? 1 : 0}</b></span><span>售价 <b>${sel.consumable || p.lv < 3 ? p.price : '—'}</b></span></div>
+        <button class="btn primary" data-buy="${sel.id}" data-p="${p.price}" ${p.dis ? 'disabled' : ''}>${p.lv && !sel.consumable ? (p.lv >= 3 ? '已满级' : '升级案具') : '购买案具'}</button>` : '<h3>案具铺</h3><div style="flex:1"></div>'}
+      <div class="two"><button class="btn" id="codex">典藏馆</button><button class="btn" id="sleep">进入次日</button></div>
+    </div></div>`,
   (el) => {
     el.querySelectorAll('[data-sel]').forEach((t) => t.onclick = () => { sound.play('paper'); shop(t.dataset.sel); });
     const b = el.querySelector('[data-buy]');
@@ -879,11 +927,11 @@ function shop(selId = null) {
     };
     el.querySelector('#codex').onclick = () => { codexReturn = () => shop(sel?.id); openCodex(); };
     el.querySelector('#sleep').onclick = () => { G.day++; startDay(); };
-  }, 'night');
+  }, 'shop');
 }
 let codexReturn = null;
 
-// 法宝图标：缺图时退回朱印字
+// 案具图标：缺图时退回朱印字
 function artIcon(a, size = 0) {
   const st = size ? ` style="width:${size}px;height:${size}px"` : '';
   return `<img class="art-icon" src="./assets/icons/${a.id}.webp" alt=""${st} onerror="this.outerHTML='<span class=&quot;art-glyph&quot;${size ? ` style=&quot;width:${size}px;height:${size}px&quot;` : ''}>${a.name[0]}</span>'">`;
@@ -909,26 +957,26 @@ function checkEnding(final) {
   return null;
 }
 const ENDINGS = {
-  fall: ['堕入轮回', '阴寿耗尽，受贿之事又被翻出。你被剥去判官之职，打入畜生道。'],
-  decline: ['地府衰微', '阴寿耗尽，轮回堵塞。第十殿被裁撤，你的名字从冥籍上悄然消失。'],
-  infiltrate: ['伪人渗透', '伪人一个接一个从你案前走过。等你察觉时，连灵差都已换了面孔。'],
-  glory: ['地府全盛', '五十日期满，第十殿公正之名远播人间，香火鼎盛。阎王命你转为正式判官。'],
-  lone: ['孤胆判官', '五十日里你一文不取。地府未必因你而兴，但你问心无愧。'],
-  clerk: ['循吏卸任', '五十日期满，功过相抵。你交还判官笔，等待自己的那一场审判。'],
+  fall: ['声名扫地', '案馆难以为继，受贿之事又被翻出。你被摘了主事的印，名字记进了重恶卷。'],
+  decline: ['案馆闭门', '存续耗尽，旧卷堆到了门槛。案馆贴上封条，你的名字也从名册上悄然消失。'],
+  infiltrate: ['满城异客', '异客一个接一个从你案前走过。等你察觉时，连馆役都已换了面孔。'],
+  glory: ['案馆中兴', '五十日期满，案馆公正之名传遍州县，来核卷的人排到了桥头。馆主命你转为正式主事。'],
+  lone: ['清灯一盏', '五十日里你一文不取。案馆未必因你而兴，但你问心无愧。'],
+  clerk: ['主事卸任', '五十日期满，功过相抵。你交还主事的印，把自己的卷宗也放回了架上。'],
 };
 function showFinale() {
   const opts = finaleOptions(G);
   const st = G.story;
-  modal(`<h2>终审 · 阎王临殿</h2>
-    <div class="letter">第五十日，退堂鼓响过三通。阎王的仪仗停在第十殿外，${st.handed ? '崔珏立在阶下，朝你微微颔首。' : '崔珏立在阎王身侧，面上看不出喜怒。'}阎王问：“周文书，五十日期满，你有何话说？”</div>
-    <p style="font-size:13px;color:#6c5638;text-align:center">卷宗：沈墨残页 ${st.pages} · 改簿人证 ${st.witnesses}${st.shenmoHeld ? ' · 沈墨在候审监' : ''}${st.truth ? ' · 沈墨证词' : ''}${st.ticketProof ? ' · 勾魂票金粉' : ''}</p>
+  modal(`<h2>终卷 · 馆主临馆</h2>
+    <div class="letter">第五十日，闭馆的鼓响过三通。馆主的车马停在案馆外，${st.handed ? '崔珏立在阶下，朝你微微颔首。' : '崔珏立在馆主身侧，面上看不出喜怒。'}馆主问：“周文书，五十日期满，你有何话说？”</div>
+    <p style="font-size:13px;color:#6c5638;text-align:center">卷宗：沈墨残页 ${st.pages} · 改簿人证 ${st.witnesses}${st.shenmoHeld ? ' · 沈墨在厢房' : ''}${st.truth ? ' · 沈墨证词' : ''}${st.ticketProof ? ' · 传唤票金粉' : ''}</p>
     <div class="finale">${opts.map((o) => `<button class="btn${o.ok && o.id === 'expose' ? ' primary' : ''}" data-f="${o.id}" ${o.ok ? '' : 'disabled'}>${o.label}${o.why ? `<small>${o.why}</small>` : ''}</button>`).join('')}</div>`,
   (el) => el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
     const f = b.dataset.f;
     sound.play('gong');
     if (f === 'expose') {
-      modal(`<h2>终审 · 阎王临殿</h2><div class="letter">${st.truth ? '沈墨' : '你'}将证物一一呈上。阎王命人取来善恶簿，灯下一照，金粉朱批历历在目。崔珏跪倒在地。<br>阎王转向你：“你的冥籍，本王准你改。还阳，还是留下？”</div>
-        <div class="finale"><button class="btn primary" data-g="dawn_return">还阳</button><button class="btn" data-g="dawn_stay">留在第十殿</button></div>`,
+      modal(`<h2>终卷 · 馆主临馆</h2><div class="letter">${st.truth ? '沈墨' : '你'}将证物一一呈上。馆主命人取来善恶簿，灯下一照，金粉朱批历历在目。崔珏跪倒在地。<br>馆主转向你：“你的卷宗，我准你改。归家，还是留下？”</div>
+        <div class="finale"><button class="btn primary" data-g="dawn_return">归家</button><button class="btn" data-g="dawn_stay">留在案馆</button></div>`,
       (e2) => e2.querySelectorAll('[data-g]').forEach((x) => x.onclick = () => showEnding(x.dataset.g)), 'night');
     } else if (f === 'return') showEnding('return_quiet');
     else if (f === 'stay') showEnding('accomplice');
@@ -941,51 +989,52 @@ function showEnding(id) {
   const t = e[0], txt = typeof e[1] === 'function' ? e[1](G) : e[1];
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 忽略 */ }
   modal(`<div class="title-screen"><div class="sub">结局</div><div class="big" style="font-size:44px">${t}</div><p>${txt}</p>
-    <p style="font-size:13px;color:#6c5638">撑过 ${G.day} 日 · 共审 ${G.totalJudged} 魂 · 准确率 ${G.totalJudged ? Math.round(G.totalCorrect / G.totalJudged * 100) : 0}%</p>
+    <p style="font-size:13px;color:#6c5638">撑过 ${G.day} 日 · 共理 ${G.totalJudged} 卷 · 准确率 ${G.totalJudged ? Math.round(G.totalCorrect / G.totalJudged * 100) : 0}%</p>
     <div class="actions"><button class="btn primary" id="again">再来一次</button></div></div>`,
-  (el) => el.querySelector('#again').onclick = () => titleScreen());
+  (el) => el.querySelector('#again').onclick = () => titleScreen(), 'end');
 }
 
-// ---------------- 判官手册 ----------------
+// ---------------- 主事手册 ----------------
 function handbook() {
   if (isModalOpen()) return;
   const wasRunning = D?.running;
   const tabs = {
     规程: () => STANDING_RULES.filter((r) => r.day <= G.day).map((r, i) => `<p>${cn(i + 1)}、${r.text}</p>`).join(''),
-    六道: () => `<table><tr><th>善恶点</th><th>去向</th></tr>${[['+60 以上', '天道'], ['+20 ~ +59', '人道'], ['0 ~ +19', '修罗道'], ['−1 ~ −29', '畜生道'], ['−30 ~ −59', '饿鬼道'], ['−60 以下', '地狱道']].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
-      <p style="font-size:13px">横死者：溺水、坠马、刀兵、火厄。寿终、病故、疫病不算横死。</p>`,
-    印信: () => `<p>阎王真诏之印：<b style="color:#a8261b;border:2px solid #a8261b;padding:2px 6px">${EDICT_SEAL}</b>（一字不差）</p>
-      <p>城隍移交文书之印：<b>某县城隍之印</b>，县名须与冥籍籍贯相同。</p>
-      <p>移交日：亡魂卒后数日内由城隍移交，不会早于卒日。</p>`,
-    伪人: () => {
-      const list = [[2, '冒名顶替者', '冥籍画像与本人形貌不符（眉、眼、须、痣）；名字与别的文书差一个字。']];
-      if (G.day >= 4) list.push([4, '画皮鬼', '文书无懈可击，但审问时说错自己的籍贯、年岁或死因；细看耳后有缝线。冥镜可照出原形。'], [4, '伪造文书者', '城隍印的县名与籍贯不符；或移交日早于卒日。']);
-      if (G.day >= 10) list.push([10, '精怪', '年岁说得离谱，死因对不上；袍底露出狐尾，或袖口伸出枯枝般的手。照妖镜可照出原形。']);
-      if (G.day >= 30) list.push([30, '罗刹鸟', '文书与供词几乎滴水不漏，只有善恶簿上名字差一个字；细看地上，影子是鸟兽形。只有照骨灯照得出原形。']);
-      return list.map(([, n, d]) => `<p><b>${n}</b>：${d}</p>`).join('') + '<p style="font-size:13px">比对：按空格进入比对，先后点两处同类的字段（姓名、籍贯、年岁、死因、日期、画像与形貌、善恶点与事迹），对不上即记为疑点。</p>';
+    归卷: () => `<table><tr><th>善恶点</th><th>归入</th></tr>${[['+60 以上', '旌善卷'], ['+20 ~ +59', '善卷'], ['0 ~ +19', '平卷'], ['−1 ~ −29', '过卷'], ['−30 ~ −59', '恶卷'], ['−60 以下', '重恶卷']].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+      <p style="font-size:13px">急案：落水遇异、山行遇异、兵乱失籍、宅中失火。到期核卷、旧事申说、迁籍立卷不算急案。</p>`,
+    印信: () => `<p>真日规之印：<b style="color:#a8261b;border:2px solid #a8261b;padding:2px 6px">${EDICT_SEAL}</b>（一字不差）</p>
+      <p>移案文牒之印：<b>某县之印</b>，县名须与身份卷宗籍贯相同。</p>
+      <p>移案日：立案后数日内由本县移送，不会早于立案日。</p>`,
+    异客: () => {
+      const list = [[2, '冒名顶替者', '卷宗画像与本人形貌不符（眉、眼、须、痣）；名字与别的文书差一个字。']];
+      if (G.day >= 4) list.push([4, '画皮妖', '文书无懈可击，但问询时说错自己的籍贯、年岁或案由；细看耳后有缝线。明镜可照出原形。'], [4, '伪造文书者', '文牒县印与籍贯不符；或移案日早于立案日。']);
+      if (G.day >= 10) list.push([10, '精怪', '年岁说得离谱，案由对不上；袍底露出狐尾，或袖口伸出枯枝般的手。照妖镜可照出原形。']);
+      if (G.day >= 30) list.push([30, '罗刹鸟', '文书与供词几乎滴水不漏，只有善恶簿上名字差一个字；细看身后，影子是鸟兽形。只有照骨灯照得出原形。']);
+      return list.map(([, n, d]) => `<p><b>${n}</b>：${d}</p>`).join('') + '<p style="font-size:13px">比对：按空格进入比对，先后点两处同类的字段（姓名、籍贯、年岁、案由、日期、画像与形貌、善恶点与事迹），对不上即记为疑点。</p>';
     },
-    卷宗: () => {
+    暗线: () => {
       const st = G.story;
       const rows = [];
-      if (st.metZhouWen) rows.push('钱塘老郎中周文：本该去年被勾，被勾走的却是“周文书”。');
+      if (st.metZhouWen) rows.push('钱塘老郎中周文：本该去年被传唤，被传走的却是“周文书”。');
       if (st.pages >= 1) rows.push('沈墨残页一：簿房摘页的善恶点与事迹常对不上，他暗记了七人。');
       if (st.goldInk) rows.push('沈墨残页二：改簿之笔，朱砂里掺金粉。只有一个人的笔掺。');
-      if (G.day >= 16) rows.push(`候审监中的改簿亡魂：${st.witnesses} 名${st.handed ? '（已交给崔珏）' : ''}；按改过的善恶点放走：${st.tamperPassed} 名。`);
-      if (st.qianHeld) rows.push('江宁钱满仓：自称每年给崔府君烧三车冥钞。已留府。');
-      if (st.envoy) rows.push(st.envoyTestimony ? '西方使者：崔珏也向西方地狱卖过名额，他愿意作证。' : '西方使者来访过第十殿。');
-      if (st.truth) rows.push('沈墨证词：崔珏收钱改簿，改了沈墨的簿；勾魂票上的“书”字是崔珏所添。');
-      else if (st.shenmoHeld) rows.push('山阴老道士沈默：似曾坐过这张案。已留府。');
-      if (st.momMet) rows.push('母亲周王氏：已相认，去了人道。');
-      if (st.ownReg) rows.push(`你自己的冥籍：阳寿六十二，享年二十四。${st.ticketProof ? '勾魂票“书”字的朱砂里有金粉。' : ''}`);
+      if (G.day >= 16) rows.push(`厢房里的改簿当事人：${st.witnesses} 名${st.handed ? '（已交给崔珏）' : ''}；按改过的善恶点归卷：${st.tamperPassed} 名。`);
+      if (st.qianHeld) rows.push('江宁钱满仓：自称每年给崔司簿送三车节礼。已暂缓。');
+      if (st.envoy) rows.push(st.envoyTestimony ? '海外书商：崔珏也卖过卷宗给他，他愿意作证。' : '海外书商来访过案馆。');
+      if (st.truth) rows.push('沈墨证词：崔珏收钱改簿，改了沈墨的簿；传唤票上的“书”字是崔珏所添。');
+      else if (st.shenmoHeld) rows.push('山阴老道士沈默：似曾坐过这张案。已暂缓。');
+      if (st.momMet) rows.push('母亲周王氏：已相认，住在城南客栈等你。');
+      if (st.ownReg) rows.push(`你自己的卷宗：约期六十二，年岁二十四。${st.ticketProof ? '传唤票“书”字的朱砂里有金粉。' : ''}`);
       return rows.length ? rows.map((r) => `<p>· ${r}</p>`).join('') : '<p style="color:#6c5638">尚无可记之事。</p>';
     },
   };
   let cur = '规程';
-  const render = () => modal(`<h2>判官手册</h2>
+  const render = () => modal(`<h2>主事手册</h2>
     <div class="tabs">${Object.keys(tabs).map((k) => `<button class="btn ${k === cur ? 'on' : ''}" data-t="${k}">${k}</button>`).join('')}</div>
     ${tabs[cur]()}
-    <div class="actions"><button class="btn primary" id="hb-close">合上 <kbd>H</kbd></button></div>`, (el) => {
+    <div class="actions"><button class="btn" id="hb-arch">查阅归档</button><button class="btn primary" id="hb-close">合上 <kbd>H</kbd></button></div>`, (el) => {
     el.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { cur = b.dataset.t; render(); });
+    el.querySelector('#hb-arch').onclick = () => { handbookOpen = false; openArchive(() => { handbookOpen = true; render(); }); };
     el.querySelector('#hb-close').onclick = () => { closeModal(); handbookOpen = false; };
   });
   handbookOpen = true; render();
@@ -1020,9 +1069,9 @@ function loop(now) {
     const bellAt = [60, 30];
     if (D.bells < 2 && D.timeLeft <= bellAt[D.bells]) { D.bells++; sound.play('bell'); }
     if (D.timeLeft <= 0 && S && !S.busy && !isModalOpen()) {
-      // 香燃尽：当前亡魂不再受理
-      toast('香已燃尽，退堂！', 'bad');
-      hall.soulExit('留府待审');
+      // 香燃尽：当前当事人不再受理
+      toast('香已燃尽，闭馆！', 'bad');
+      hall.soulExit('暂缓归卷');
       S = null; endShift();
     } else if (D.timeLeft <= 0 && !S) endShift();
     if (Math.floor(D.timeLeft) !== Math.floor(D.timeLeft + dt)) hud();
@@ -1031,10 +1080,10 @@ function loop(now) {
   if (S && !S.busy) {
     const p = hall.soulScreenPos();
     lb.style.display = p.visible ? 'block' : 'none';
-    // 亡魂会上下漂，按钮别跟着抖（抖动的按钮很难点中）：只在挪动超过 12px 时才跟过去
+    // 当事人会上下漂，按钮别跟着抖（抖动的按钮很难点中）：只在挪动超过 12px 时才跟过去
     const ox = parseFloat(lb.style.left) || 0, oy = parseFloat(lb.style.top) || 0;
-    if (Math.abs(p.x - ox) > 12 || Math.abs(p.y - oy) > 12) {
-      lb.style.left = Math.round(p.x) + 'px'; lb.style.top = Math.round(p.y + 30) + 'px';
+    if (Math.abs(p.x - ox) > 12 || Math.abs(p.y + 128 - oy) > 12) {
+      lb.style.left = Math.round(p.x) + 'px'; lb.style.top = Math.round(p.y + 128) + 'px';
       const bb = $('#bubble'); bb.style.left = Math.round(p.x + 8) + 'px'; bb.style.top = Math.round(p.y - 70) + 'px';
     }
   } else lb.style.display = 'none';
@@ -1054,4 +1103,8 @@ document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button');
   if (b && !b.disabled && b.id !== 'v-ok') sound.play('click');
 });
-if (QS.get('debug')) window.sound = sound;
+// 调试与截图用：?debug=1 时把内部状态挂到 window.dbg
+if (QS.get('debug')) window.dbg = {
+  sound, hall, makeSoul, makeStory: STORY_SOULS, events: NIGHT_EVENTS, openCodex, openArchive, nightEvent, showEnding, showFinale, useArtifact, shop, ask, tryCompare, judge, endShift, hud, closeModal,
+  get G() { return G; }, get D() { return D; }, get S() { return S; },
+};

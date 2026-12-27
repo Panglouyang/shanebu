@@ -19,7 +19,7 @@ export class Hall {
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
-    // 背景画（hall_far）在后处理里垫到画布后面，雾色取其雾气的青灰
+    // 背景画（hall）在后处理里垫到画布后面，雾色取其雾气的青灰
     this.scene = scene;
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
@@ -54,7 +54,7 @@ export class Hall {
   /** 3D 案台（现由 CSS 案台和 props.js 的道具代替，整组隐藏；香烛对象保留给动画用） */
   _buildDesk() {
     const s = new THREE.Group(); s.visible = false; this.scene.add(s);
-    const woodTex = new THREE.TextureLoader().load('./assets/scene/desk_top.webp');
+    const woodTex = new THREE.TextureLoader().load('./assets/scene/desk.webp');
     woodTex.colorSpace = THREE.SRGBColorSpace;
     const wood = new THREE.MeshBasicMaterial({ map: woodTex, color: '#e0d4cc' });
     const desk = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 1.7), wood);

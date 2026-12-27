@@ -9,7 +9,8 @@ const RUNS = [[1, 17, '', 0], [18, 34, 'pages=2', 0], [35, 50, 'pages=2,witnesse
 await Promise.all(RUNS.map(async ([from, to, story, last]) => {
   const tag = `${from}-${to}/${last}`, p = await b.newPage({ viewport: { width: 1366, height: 768 } });
   p.on('pageerror', (e) => out.push(`${tag} 报错 ${e.message}`));
-  p.on('response', (r) => r.status() >= 400 && out.push(`${tag} ${r.status()} ${r.url()}`));
+  // 预览服务器找不到文件时会回首页，所以还要看类型；罗刹鸟原形没有时借用画皮妖，属正常
+  p.on('response', (r) => { if (/assets\//.test(r.url()) && !/luosha/.test(r.url()) && (r.status() >= 400 || /html/.test(r.headers()['content-type'] || ''))) out.push(`${tag} 缺文件 ${r.url()}`); });
   await p.goto(`http://localhost:4173/?debug=1&day=${from}&story=${story}`);
   await p.waitForSelector('#t-new'); await p.click('#t-new');
   const r = await p.evaluate(async ([to, last, badSrc]) => {

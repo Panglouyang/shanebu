@@ -849,7 +849,7 @@ function openArchive(back, sel = null, page = 0) {
       <p>${r.deeds.join('、')}</p><p>善恶合计 <b>${pts(r.points)}</b></p>
       ${r.clues.length ? r.clues.map((c) => `<p class="arch-clue">${c}</p>`).join('') : ''}
       ${r.ok ? '' : `<p class="arch-bad">误断：${r.why}</p>`}
-      <div class="arch-stamp ${r.ok ? '' : 'bad'}">${r.v}</div></div>` : '<div class="ledger-page" style="grid-column:1/3"><p style="text-align:center;margin-top:120px">善恶簿上还没有审结的案卷。</p></div>';
+      <div class="arch-stamp ${r.ok ? '' : 'bad'}">${r.v}</div></div>` : '<div class="ledger-page" style="grid-column:1/3"><p style="text-align:center;margin-top:120px">善恶簿上还没有理结的案卷。</p></div>';
   modal(`<h2>归档查阅</h2>
     <div class="archive"><div class="drawers">${drawers}
       ${pages > 1 ? `<div class="pager"><button class="btn" data-p="-1" ${page ? '' : 'disabled'}>◂</button><span>${page + 1} / ${pages}</span><button class="btn" data-p="1" ${page < pages - 1 ? '' : 'disabled'}>▸</button></div>` : ''}</div>

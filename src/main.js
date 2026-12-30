@@ -573,28 +573,24 @@ function clearLink(now = false) {
 function layoutLink() {
   if (!link) return false;
   const app = $('#app').getBoundingClientRect();
-  // 每一端：当事人本人的形貌直接指到脸上，其余指到字段边缘，不压住字
+  // 只圈文书上的字段；当事人本人身上不画任何标记
   const end = (k) => {
-    if (k === 'soul.face') { const h = hall.soulHeadPos(); return { x: h.x - app.left, y: h.y - app.top, r: 34, face: true }; }
     const e = [...document.querySelectorAll(`[data-key="${k}"]`)].find((x) => x.offsetParent);
     if (!e) return null;
     const r = e.getBoundingClientRect();
     return { x: r.left + r.width / 2 - app.left, y: r.top + r.height / 2 - app.top, w: r.width / 2, h: r.height / 2 };
   };
-  const A = end(link.ka), Bp = end(link.kb);
+  const A = link.ka === 'soul.face' ? null : end(link.ka), B = link.kb === 'soul.face' ? null : end(link.kb);
+  const at = B || A;   // 结论小匾挂在后点的那一处；后点的是本人时，挂在另一处
   const layer = $('#cmp-layer');
-  if (!A || !Bp) { layer.style.visibility = 'hidden'; link.tag.style.visibility = 'hidden'; return false; }
+  if (!at || (!A && link.ka !== 'soul.face') || (!B && link.kb !== 'soul.face')) { layer.style.visibility = 'hidden'; link.tag.style.visibility = 'hidden'; return false; }
   layer.style.visibility = ''; link.tag.style.visibility = '';
-  const ring = (p) => (p.face
-    ? `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" ${link.bad ? '' : 'stroke-dasharray="4 5"'}/>`
-    : `<rect x="${p.x - p.w - 4}" y="${p.y - p.h - 3}" width="${2 * p.w + 8}" height="${2 * p.h + 6}" rx="${p.h + 3}"/>`);
+  const ring = (p) => (p ? `<rect x="${p.x - p.w - 4}" y="${p.y - p.h - 3}" width="${2 * p.w + 8}" height="${2 * p.h + 6}" rx="${Math.min(p.h + 3, 22)}"/>` : '');
   layer.querySelector('.ra').innerHTML = ring(A);
-  layer.querySelector('.rb').innerHTML = ring(Bp);
-  // 小匾挂在后点的那一处上方
-  const rad = Bp.face ? Bp.r : Bp.h;
-  let ty = Bp.y - rad - 22;
-  if (ty < 120) ty = Bp.y + rad + 22;   // 太靠上会被顶栏挡住，挂到下方
-  link.tag.style.left = Bp.x + 'px';
+  layer.querySelector('.rb').innerHTML = ring(B);
+  let ty = at.y - at.h - 22;
+  if (ty < 120 || at.h > 28) ty = at.y + at.h + 22;   // 太靠上会被顶栏挡住；画像上方是卷宗标题：都挂到下方
+  link.tag.style.left = at.x + 'px';
   link.tag.style.top = ty + 'px';
   return true;
 }

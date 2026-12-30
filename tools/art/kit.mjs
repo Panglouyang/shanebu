@@ -1,7 +1,7 @@
 // 案馆画具：墨线平涂的 SVG 小部件。所有场景、案具、插画都用它拼。
 export const C = {
-  ink: '#1c171f', night0: '#23253f', night1: '#343a5e', night2: '#4a5280', haze: '#6a719c', moon: '#efe3c4',
-  wood0: '#241b24', wood1: '#3a2a33', wood2: '#523b43', wood3: '#6d5054', wood4: '#8a6a66',
+  ink: '#1c1316', night0: '#23253f', night1: '#343a5e', night2: '#4a5280', haze: '#6a719c', moon: '#efe3c4',
+  wood0: '#251516', wood1: '#3d2524', wood2: '#57342f', wood3: '#7d4c44', wood4: '#9a6656',
   paper: '#eadfc8', paper2: '#d8c8a8', paper3: '#b9a481', red: '#8f3438', red2: '#b5494a', red3: '#5e2229',
   sage: '#8d9c80', sage2: '#66775f', gold: '#c79a55', gold2: '#e9c784', flame: '#f6c26b', teal: '#5c8189', teal2: '#3d5b66', bronze: '#6f6448', bronze2: '#9b8a5e',
 };

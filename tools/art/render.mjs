@@ -9,10 +9,10 @@ const { chromium } = require('playwright');
 const here = path.dirname(new URL(import.meta.url).pathname), out = path.join(here, '../../public/assets');
 const font = fs.readFileSync(path.join(here, 'fonts/title.woff2')).toString('base64');
 const jobs = {
-  'scene/hall': [S.hall, 2400, 1000], 'scene/desk': [S.desk, 1800, 760], 'scene/cover': [S.cover, 1920, 1080], 'scene/shop': [S.shopBg, 1920, 1080],
+  'scene/desk': [S.desk, 1800, 760],   // 内景、封面、案具铺改用 art-source/v2 的整张图，见 tools/import_art.py
   ...Object.fromEntries(Object.entries(I.icons).map(([k, fn]) => ['icons/' + k, [fn, 320, 320, 1]])),
   ...Object.fromEntries(Object.entries(I.props).map(([k, [fn, w, h]]) => ['props/' + k, [fn, w, h, 1]])),
-  ...Object.fromEntries(Object.entries(I.bookPics).map(([k, fn]) => ['books/' + k, [fn, 560, 360]])),
+  ...Object.fromEntries(Object.entries(I.bookPics).filter(([k]) => !['laoshan', 'liji'].includes(k)).map(([k, fn]) => ['books/' + k, [fn, 560, 360]])),
 };
 const want = process.argv.slice(2);
 const list = Object.entries(jobs).filter(([k]) => !want.length || want.some((w) => k.startsWith(w)));

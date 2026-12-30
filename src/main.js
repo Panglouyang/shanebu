@@ -2,7 +2,7 @@ import { Hall } from './scene.js';
 import { makeSoul, correctVerdict, compareFields, buildDocs } from './souls.js';
 import { newCodex, codexView, KINDS } from './codex.js';
 import { newStory, letterFor, STORY_SOULS, NIGHT_EVENTS, finaleOptions, STORY_ENDINGS } from './story.js';
-import { drawDocPortrait, loadSoulAssets } from './portrait.js';
+import { drawBust, drawDocPortrait, loadSoulAssets } from './portrait.js';
 import { sound } from './audio.js';
 import { DeskProps } from './props.js';
 const soulLook = (s) => ({ job: s.job, tell: s.tell || null, variant: s.id });
@@ -616,10 +616,8 @@ function openInspect() {
       <button class="btn primary" id="ins-cmp">比对画像与本人</button>
     </div>`, (el) => {
     // 本人：从立绘贴图里裁出头肩，放大
-    const src = hall.soulCanvas;
-    const c1 = el.querySelector('#ins-soul').getContext('2d');
-    c1.fillStyle = '#59608c'; c1.fillRect(0, 0, 300, 360);
-    c1.drawImage(src, 106, 0, 300, 360, 0, 0, 300, 360);
+    const c1 = el.querySelector('#ins-soul');
+    drawBust(c1, soul.face, { ...soulLook(soul), reveal: S.revealed || null });
     // 卷宗画像（同一套画法，放大）
     const reg = el.querySelector('#ins-reg');
     drawDocPortrait(reg, soul.regFace);

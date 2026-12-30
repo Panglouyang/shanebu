@@ -1,6 +1,6 @@
 # 志怪案馆 · 给 GPT 的提示词
 
-游戏里的图都已经有了，这里是想画得更精细时用的提示词。每条都把「风格前缀」放在最前面；出图后按文件名发回即可替换。
+第一到第五节的图已经画好装进游戏，**还没画的在第六、第七节**。每条都把「风格前缀」放在最前面，并把 `scholar_01.png` 或 `hall.png` 当参考图一起传；出图后按文件名发回即可替换。
 
 **图里不要任何文字**，牌匾、招幌、书封都留空，字由游戏写。
 
@@ -43,12 +43,11 @@ Style: 2D illustrated game art inspired by Chinese zhiguai folk tales. Clean dar
 | `envoy.png` | a tall gaunt foreign book merchant with deep-set eyes, long dark hooded travelling cloak, holding a thick leather book with a blank cover |
 | `shenmo.png` | a frail old Taoist about 75, sparse white hair in a small topknot, worn teal robe, lost and gentle expression |
 
-## 三、来客整身图 `souls/full/`（最该换的一批，共 20 张）
+## 三、来客整身图 `souls/full/`（共 20 张，已装入）
 
-现在的来客是“头”和“身体”两张图拼起来的，再怎么修也不如一张画完整。这批直接画**连头带身的整个人**，就没有接缝了。
+**连头带身画成一张**，没有接缝。
 
 - 尺寸 1024×1536，纯品红 #FF00FF 背景，正面站立，从头顶到膝盖。
-- **先出 `scholar_01` 和 `embroider_01` 两张**，发回来试接，没问题再画剩下的。
 - 第一张满意后，后面每张都把它作为参考图一起上传，并加一句 `Match the art style, line weight, framing and body size of the reference image exactly.`，这样 20 个人才像同一套。
 - 只要每人一张。冒名者用的“差一颗痣、差一道眉”的改动版不用画，由程序在这张上面改。
 
@@ -111,4 +110,43 @@ a young county clerk about 24, slim, plain blue-grey scholar's robe with ink-sta
 [风格前缀] Storybook illustration, 3:2, one clear moment from a classic Chinese tale: {画面}.
 ```
 
-例：`laoshan.png` 用 `a scholar walking halfway through a brick wall`；`liji.png` 用 `a brave girl with a sword and a dog facing a giant snake at a cave mouth`。
+`laoshan`、`liji` 已经画好，还差 10 张，1536×1024：
+
+| 文件 | 画面（替换花括号） |
+| --- | --- |
+| `huapi.png` | a scholar peeking through a paper window at night, inside a green-skinned demon spreads a painted human face on a table and paints it with a brush, eerie but no gore |
+| `nie.png` | a gentle ghostly young woman in white standing in a ruined temple courtyard under the moon, a calm young scholar with a lantern facing her |
+| `yingning.png` | a laughing young woman sitting in a blossoming tree, a garden full of flowers, a shy scholar looking up |
+| `cuzhi.png` | a tiny cricket bravely facing a big rooster on a courtyard floor, a poor father watching anxiously |
+| `qingfeng.png` | a scholar in an abandoned mansion at night holding a small white fox in his arms, protecting it from two hunting dogs outside the door |
+| `ganjiang.png` | a swordsmith and his wife before a blazing furnace at night, one shining sword held up |
+| `hanping.png` | two trees growing from two grave mounds, branches entwined overhead, a pair of mandarin ducks resting on them, dusk |
+| `maoyi.png` | a scholar opening his door at night to a young woman in a feather-light robe, soft moonlight, a hint of mystery |
+| `dongyong.png` | a heavenly weaver woman at a loom beside a poor young farmer, piles of silk, wisps of cloud |
+| `ziyu.png` | a translucent princess in a violet robe handing a glowing pearl to a young man beside a tomb gate at dusk |
+
+## 七、案具与案台道具 `icons/`、`props/`，1:1，品红背景
+
+```text
+[风格前缀] Single game item, centred, slight three-quarter view, fills 80% of the frame: {物件}. Plain flat pure magenta #FF00FF background, no shadow on the background.
+```
+
+| 文件 | 物件（替换花括号） |
+| --- | --- |
+| `icons/mingjing.png` | a round polished bronze mirror with a plain silver face and a knob rim |
+| `icons/shicheng.png` | an octagonal bronze Taoist mirror with trigram bars around the rim and a teal gem centre |
+| `icons/zhaoyao.png` | a hand-held bronze mirror with a lotus engraved on a dark teal face, red tassel on the handle |
+| `icons/huisu.png` | a small celadon incense bowl with three burning incense sticks and curling smoke |
+| `icons/huozi.png` | an ink rubbing sheet with blank rows, a round red ink pad beside it |
+| `icons/zhaogu.png` | a small old bronze lantern with a pale cold flame |
+| `icons/tianping.png` | an antique balance scale with two hanging bronze pans |
+| `icons/panguan.png` | an elegant writing brush with a red lacquer handle and a glowing gold tip |
+| `props/censer.png` | an open bronze tripod incense burner seen from the front, empty, no incense sticks |
+| `props/inkstone.png` | a black inkstone with a red cinnabar well, a brush resting across it |
+| `props/ledger.png` | a thick thread-bound ledger with an indigo cover, a lotus pattern and a blank title label, lying at an angle |
+
+案台木纹 `scene/desk.png`（1920×800，不要品红底）：
+
+```text
+[风格前缀] Top-down view of a dark reddish-brown wooden desk surface filling the whole frame, horizontal planks, a lighter front edge along the top, subtle grain, empty, low contrast.
+```

@@ -1,6 +1,8 @@
 // 人像绘制：卷宗上的画像、3D 场景里的来者立绘
-// 有美术资源时用 头像 + 身体 两层拼装；缺图时退回程序绘制
+// 有美术资源时用整身图（souls/full），辨认记号和原形按 people.js 的坐标画上去；缺图时退回程序绘制
 // （此文件由发布版打包代码还原，注释为重写）
+
+import { PEOPLE, REVEALS } from './people.js';
 
 const ROBES = ['#5b6b73', '#6e5a4e', '#4f5d4a', '#6a6276', '#7a6a4a', '#4a5466'];
 
@@ -113,21 +115,156 @@ function face(ctx, cx, cy, r, f, o) {
   }
 }
 
-// 卷宗画像
+// ---------------- 美术资源：整身图 ----------------
+const IMG = {};
+
+export function loadSoulAssets(base = './assets/souls/') {
+  const list = Object.keys(PEOPLE).map((k) => [k, `full/${k}.webp`]);
+  for (const [k, r] of Object.entries(REVEALS)) list.push([k, `tells/${r.file}.webp`]);
+  return Promise.all(list.map(([k, path]) => new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { IMG[k] = im; res(); };
+    im.onerror = () => res();   // 缺图时退回程序绘制
+    im.src = base + path;
+  })));
+}
+
+const IW = 1024, IH = 1536;   // 整身图尺寸
+const person = (f) => (f && f.head && IMG[f.head] && PEOPLE[f.head] ? PEOPLE[f.head] : null);
+
+/** 同一张脸的 4 个版本：0 原样；1 颊上一颗痣；2 颊上一道疤；3 见 people.js 的 v3。
+ *  冒名顶替者和卷宗画像就差在这里 */
+function drawMarks(c, p, v) {
+  const [lx, rx, ey] = p.eye, [mx, my] = p.mouth;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (v === 1) {
+    c.fillStyle = '#3a2420'; c.beginPath(); c.ellipse(rx + 4, my - 24, 5.4, 5, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,235,215,.45)'; c.beginPath(); c.arc(rx + 2.4, my - 25.8, 1.3, 0, Math.PI * 2); c.fill();
+  } else if (v === 2) {
+    const x = lx - 14, y = ey + 24;
+    c.fillStyle = '#a8493f'; c.strokeStyle = '#6d2c28'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 17, y + 16, x + 25, y + 42); c.quadraticCurveTo(x + 9, y + 24, x, y); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); [[7, 5], [13, 14], [18, 25]].forEach(([a, b]) => { c.moveTo(x + a - 4, y + b + 6); c.lineTo(x + a + 6, y + b); }); c.stroke();
+  } else if (v === 3 && p.v3 === '须') {
+    c.fillStyle = '#2b2022';
+    for (const s of [-1, 1]) {
+      c.beginPath(); c.moveTo(mx + s * 1.5, my - 15);
+      c.quadraticCurveTo(mx + s * 18, my - 19, mx + s * 34, my + 4);
+      c.quadraticCurveTo(mx + s * 17, my - 8, mx + s * 1.5, my - 8); c.closePath(); c.fill();
+    }
+  } else if (v === 3 && p.v3 === '唇痣') {
+    c.fillStyle = '#3a2420';
+    c.beginPath(); c.arc(mx - 30, my + 12, 4.8, 0, Math.PI * 2); c.fill();
+  } else if (v === 3) {
+    c.fillStyle = 'rgba(122,52,46,.62)';
+    c.beginPath(); c.moveTo(rx - 4, ey + 26); c.bezierCurveTo(rx + 16, ey + 16, rx + 28, ey + 30, rx + 20, ey + 46);
+    c.bezierCurveTo(rx + 12, ey + 60, rx - 4, ey + 54, rx - 6, ey + 42); c.bezierCurveTo(rx - 12, ey + 36, rx - 10, ey + 30, rx - 4, ey + 26); c.fill();
+  }
+  c.restore();
+}
+
+/** 画皮妖耳边的缝线 */
+function drawSeam(c, p) {
+  const [, rx, ey] = p.eye, my = p.mouth[1];
+  const a = [rx + 31, ey + 14], b = [rx + 33, my - 26], d = [rx + 6, my + 22];
+  c.save(); c.lineCap = 'round'; c.strokeStyle = '#7c1f22'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...b, ...d); c.stroke();
+  c.lineWidth = 2.2; c.beginPath();
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8, u = 1 - t;
+    const x = u * u * a[0] + 2 * u * t * b[0] + t * t * d[0], y = u * u * a[1] + 2 * u * t * b[1] + t * t * d[1];
+    const tx = 2 * u * (b[0] - a[0]) + 2 * t * (d[0] - b[0]), ty = 2 * u * (b[1] - a[1]) + 2 * t * (d[1] - b[1]), L = Math.hypot(tx, ty) || 1;
+    c.moveTo(x - (ty / L) * 5.5, y + (tx / L) * 5.5); c.lineTo(x + (ty / L) * 5.5, y - (tx / L) * 5.5);
+  }
+  c.stroke(); c.restore();
+}
+
+/** 从袍后探出来的狐尾 */
+function drawTail(c) {
+  c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = '#2a1a1c'; c.lineWidth = 5;
+  const body = new Path2D('M720 1060 C800 1085 905 1060 938 985 C960 935 948 880 962 800 C968 770 975 755 982 742 C925 752 885 800 872 850 C858 905 850 940 800 950 C770 955 740 950 720 940 Z');
+  c.fillStyle = '#c07a45'; c.fill(body);
+  c.save(); c.clip(body);
+  c.fillStyle = '#93552f'; c.fill(new Path2D('M720 1070 C820 1100 930 1070 965 970 C975 930 960 900 975 850 L1000 850 L1000 1100 L720 1100 Z M720 1030 C800 1040 880 1020 915 950 C925 1000 880 1060 800 1072 Z'));
+  c.fillStyle = '#f3e4cb'; c.fill(new Path2D('M860 868 L885 846 L892 872 L912 842 L922 870 L940 838 L952 862 L975 840 L1000 720 L860 720 Z'));
+  c.restore(); c.stroke(body);
+  c.lineWidth = 2.6; c.stroke(new Path2D('M905 935 C915 905 912 890 918 878 M880 985 C900 970 908 955 912 940 M830 1015 C850 1012 862 1004 872 994 M940 815 C944 795 950 782 958 770'));
+  c.restore();
+}
+
+/** 袖口伸出来的枯枝手 */
+function drawTwigs(c, p) {
+  const x = p.mouth[0] + 172, y = 800;   // 右袖内侧，正好在书案上方看得见
+  const L = [['M0 -6 C-22 2 -40 10 -58 30', 13], ['M-34 12 C-58 14 -84 22 -106 44 C-112 52 -116 60 -118 70', 9], ['M-44 20 C-62 34 -80 48 -92 72 C-96 82 -97 92 -96 100', 9],
+    ['M-44 22 C-54 42 -66 62 -68 88 C-68 98 -66 106 -62 114', 9], ['M-38 20 C-40 44 -44 66 -38 92 C-36 100 -32 106 -28 110', 8], ['M-22 6 C-20 26 -14 42 -4 56', 8],
+    ['M-86 28 L-96 18', 5], ['M-80 50 L-96 52', 5], ['M-66 74 L-56 66', 5], ['M-41 62 L-30 56', 5]];
+  c.save(); c.translate(x, y); c.scale(1.12, 1.12); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = '#2a1c1a'; L.forEach(([d, w]) => { c.lineWidth = w + 6; c.stroke(new Path2D(d)); });
+  c.strokeStyle = '#b39c74'; L.forEach(([d, w]) => { c.lineWidth = w; c.stroke(new Path2D(d)); });
+  c.translate(-1.5, -1.5); c.strokeStyle = '#dccba4'; L.forEach(([d, w]) => { c.lineWidth = w * 0.3; c.stroke(new Path2D(d)); });
+  c.restore();
+}
+
+/** 只留衣服：把领口以上的头、领口里的脖子去掉 */
+function drawRobe(head) {
+  const p = PEOPLE[head], [l, r, y, vx, vy] = p.neck;
+  const k = scratch('robe', IW, IH), c = k.getContext('2d');
+  c.clearRect(0, 0, IW, IH); c.drawImage(IMG[head], 0, 0, IW, IH);
+  c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath();
+  c.moveTo(0, 0); c.lineTo(0, y + 190);
+  c.lineTo(l - 135, y + 88); c.lineTo(l - 85, y + 64); c.lineTo(l - 34, y + 34); c.lineTo(l - 16, y - 2); c.lineTo(l - 5, y + 6);
+  c.lineTo(vx, vy);
+  c.lineTo(r + 5, y + 6); c.lineTo(r + 16, y - 2); c.lineTo(r + 34, y + 34); c.lineTo(r + 85, y + 64); c.lineTo(r + 135, y + 88);
+  c.lineTo(IW, y + 190); c.lineTo(IW, 0); c.closePath(); c.fill(); c.restore();
+  return k;
+}
+
+const _s = {};
+function scratch(name, w, h) {
+  const k = _s[name] || (_s[name] = document.createElement('canvas'));
+  if (k.width !== w || k.height !== h) { k.width = w; k.height = h; }
+  return k;
+}
+
+/** 在整身图坐标系里画一个人 */
+function drawPerson(c, f, { reveal = null, tell = null } = {}) {
+  const p = PEOPLE[f.head];
+  if (tell === 'tail' || (reveal === 'jingguai' && tell !== 'hand')) drawTail(c);
+  const R = reveal && IMG[reveal] && REVEALS[reveal];
+  if (R) {
+    const key = p.robe || f.head, [l, r, y, vx, vy] = PEOPLE[key].neck, k = Math.min(R.scale, (vy + 18) / 1024), S = 1024 * k;
+    const robe = drawRobe(key);
+    // 后领里衬 → 脖颈 → 原形的头 → 衣服
+    c.fillStyle = '#6b5548'; c.beginPath(); c.moveTo(l - 6, y + 12); c.quadraticCurveTo(vx, y + 34, r + 6, y + 12); c.lineTo(vx, vy + 6); c.closePath(); c.fill();
+    c.fillStyle = R.neck; c.beginPath(); c.moveTo(vx - 50, vy - 34); c.lineTo(vx + 50, vy - 34); c.lineTo(vx + 14, vy + 6); c.lineTo(vx - 14, vy + 6); c.closePath(); c.fill();
+    c.drawImage(IMG[reveal], vx - R.x * k, vy - 20 - S, S, S);
+    c.drawImage(robe, 0, 0);
+  } else {
+    c.drawImage(IMG[f.head], 0, 0, IW, IH);
+    drawMarks(c, p, f.v || 0);
+    if (tell === 'seam') drawSeam(c, p);
+  }
+  if (tell === 'hand') drawTwigs(c, p);
+}
+
+// 取景：以脸为准裁出头肩，w 是原图上的宽
+const bust = (f, ratio, w = 430) => { const p = person(f); return { x: (p.eye[0] + p.eye[1]) / 2 - w / 2, y: Math.max(0, Math.min(p.top - 16, 70)), w, h: w * ratio }; };
+
+/** 卷宗画像 */
 export function drawDocPortrait(canvas, f) {
   const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#efe3c6'; ctx.fillRect(0, 0, W, H);
-  const head = headImg(f);
-  if (head) {
-    // 头像资源：做成纸上旧墨画像。脸部在 512 图中约占 y 128~475
+  if (person(f)) {
+    // 做成纸上旧墨画像
+    const k = scratch('doc', IW, 820), c = k.getContext('2d'), b = bust(f, H / W);
+    c.clearRect(0, 0, IW, 820); drawPerson(c, f);
     ctx.save();
-    ctx.filter = 'saturate(0.55) contrast(1.02)';
+    ctx.filter = 'saturate(0.5) contrast(1.05)';
     ctx.globalCompositeOperation = 'multiply';
-    const s = (H * 0.92) / 360, w = 512 * s;
-    ctx.drawImage(head, W / 2 - w / 2, H * 0.04 - 120 * s, w, w);
+    ctx.drawImage(k, b.x, b.y, b.w, b.h, 0, 0, W, H);
     ctx.restore();
     ctx.strokeStyle = '#7a5a3a'; ctx.lineWidth = 2; ctx.strokeRect(3, 3, W - 6, H - 6);
     return;
@@ -139,139 +276,35 @@ export function drawDocPortrait(canvas, f) {
   face(ctx, W / 2, H * 0.45, W * 0.27, f, { ink: '#2a2420', skin: '#efe3c6', lw: 2 });
 }
 
-// ---------------- 美术资源 ----------------
-const JOB_KEYS = { 书生: 'scholar', 农夫: 'farmer', 商贾: 'merchant', 渔夫: 'fisher', 匠人: 'artisan', 医者: 'doctor', 道士: 'taoist', 僧人: 'monk', 织妇: 'weaver', 绣娘: 'embroider' };
-const IMG = {};
-const NECK = {};   // 每张头像的脖子下缘（512 图里的 y），拼身体时对齐用
-
-/** 量出头像脖子下缘：从下往上找第一行足够宽的不透明像素 */
-function measureNeck(im) {
-  try {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const x = c.getContext('2d'); x.drawImage(im, 0, 0, 256, 256);
-    const d = x.getImageData(0, 0, 256, 256).data;
-    for (let y = 255; y > 150; y--) {
-      let lo = -1, hi = -1;
-      for (let i = 0; i < 256; i++) if (d[(y * 256 + i) * 4 + 3] > 100) { if (lo < 0) lo = i; hi = i; }
-      if (lo >= 0 && hi - lo >= 45) return y * 2;
-    }
-  } catch (e) { /* 跨域等情况下量不了，用默认值 */ }
-  return 465;
-}
-/** 取脖子的肤色和半宽（512 图坐标），用来把脖子接进领口 */
-function neckColor(ctx, y) {
-  try {
-    const row = ctx.getImageData(0, y, 512, 1).data; let l = -1, r = -1;
-    for (let i = 0; i < 512; i++) if (row[i * 4 + 3] > 200) { if (l < 0) l = i; r = i; }
-    // 肤色从下半张脸取较亮的一档，避开胡须和下巴的阴影
-    const d = ctx.getImageData(200, 330, 112, 60).data, px = [];
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) px.push([d[i], d[i + 1], d[i + 2]]);
-    px.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
-    const m = px[Math.floor(px.length * 0.6)];
-    if (m) return { color: `rgb(${m})`, w: Math.min(80, Math.max(40, (r - l) / 2)) };
-  } catch (e) { /* 取不到就用默认肤色 */ }
-  return { color: '#d9b59b', w: 55 };
-}
-const headKey = (f) => (f && f.head ? `head_${f.head}_${f.v || 0}` : null);
-const headImg = (f) => (f && f.head ? IMG[`head_${f.head}_${f.v || 0}`] : null);
-
-export function loadSoulAssets(base = './assets/souls/') {
-  const list = Object.values(JOB_KEYS).map((k) => ['body_' + k, `bodies/${k}.webp`]);
-  for (const k of Object.values(JOB_KEYS)) for (const n of [1, 2]) for (let v = 0; v < 4; v++) {
-    list.push([`head_${k}_0${n}_${v}`, `heads/${k}_0${n}_${v}.webp`]);
+/** 本人头肩像（观其形貌、典藏馆用），取景和卷宗画像一致，便于比对 */
+export function drawBust(canvas, f, opts = {}, bg = '#59608c') {
+  const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  if (person(f)) {
+    const k = scratch('doc', IW, 820), c = k.getContext('2d'), up = opts.reveal ? 84 : 0, b = bust(f, H / W, up ? 560 : 430);
+    c.clearRect(0, 0, IW, 820); c.save(); c.translate(0, up); drawPerson(c, f, opts); c.restore();
+    ctx.drawImage(k, b.x, up ? 0 : b.y, b.w, b.h, 0, 0, W, H);
+    return;
   }
-  list.push(['tail', 'tells/fox_tail.webp'], ['hand', 'tells/broom_hand.webp'], ['seam', 'tells/ear_seam.webp'],
-    ['jingguai1', 'tells/reveal_fox_01.webp'], ['jingguai2', 'tells/reveal_fox_02.webp'],
-    ['huapi1', 'tells/reveal_huapi_01.webp'], ['huapi2', 'tells/reveal_huapi_02.webp'],
-    ['luosha1', 'tells/reveal_luosha_01.webp'], ['luosha2', 'tells/reveal_luosha_02.webp']);
-  return Promise.all(list.map(([k, path]) => new Promise((res) => {
-    const im = new Image();
-    im.onload = () => { IMG[k] = im; if (k.startsWith('head_') || /^(huapi|jingguai|luosha)\d$/.test(k)) NECK[k] = measureNeck(im); res(); };
-    im.onerror = () => res();   // 缺图时退回程序绘制
-    im.src = base + path;
-  })));
+  const big = scratch('soul', 1024, 2048);
+  drawSoulTexture(big, f, opts);
+  ctx.drawImage(big, 212, 0, 600, 600 * H / W, 0, 0, W, H);
 }
 
-// 立绘坐标（512×1024 画布）：颈部中心约在 (256, 140)
-const NECK_Y = 140;
-const HEAD_SCALE = 0.47;
-const HEADROOM = 16;
+// 立绘画布 1024×2048：人放大一点，脚下留空（被书案挡住）
+const S = 1.06, OX = 512 - 506 * S, OY = 44;
 
-/** 3D 立绘贴图（512×1024）。opts: { job, reveal, tell, variant } */
-export function drawSoulTexture(canvas, f, { job = null, reveal = null, tell = null, variant = 0 } = {}) {
-  const body = job && IMG['body_' + JOB_KEYS[job]];
-  if (!body) return drawProceduralSoul(canvas, f, { reveal, tail: tell === 'tail' });
-  const W = canvas.width, H = canvas.height;
-  const off = soulScratch(W, H), o = off.getContext('2d');
-  o.clearRect(0, 0, W, H);
-  o.save(); o.translate(0, HEADROOM);   // 整个人下移一点，给高帽子留出位置
-  // 罗刹鸟原形图未到位时，先借画皮妖原形顶上
-  const sfx = variant % 2 ? '2' : '1';
-  const rKey = reveal && (IMG[reveal + sfx] ? reveal : reveal === 'luosha' ? 'huapi' : reveal);
-  const revealImg = reveal && IMG[rKey + sfx];
-  const head = revealImg || headImg(f);
-  if (head) {
-    // 叠放次序：领子里衬 → 脖颈 → 头 → 衣服。衣服图的领口是挖空的，脖子从领口里露出来
-    const sc = HEAD_SCALE;
-    const neckBottom = NECK[revealImg ? rKey + sfx : headKey(f)] || 465;  // 512 图里脖子下缘
-    const x = 256 - 256 * sc, y = NECK_Y + 16 - neckBottom * sc;
-    const cut = neckBottom - 9;                      // 切掉脖子下缘那圈描边
-    const hc = soulScratch2(512, 512), h = hc.getContext('2d', { willReadFrequently: true });
-    h.clearRect(0, 0, 512, 512);
-    h.drawImage(head, 0, 0, 512, 512);
-    const skin = neckColor(h, cut - 8);
-    h.clearRect(0, cut, 512, 512 - cut);
-    // 下缘渐隐到脖颈的肤色里，胡须、双下巴不会齐齐切断
-    h.globalCompositeOperation = 'destination-out';
-    const fade = h.createLinearGradient(0, cut - 20, 0, cut);
-    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
-    h.fillStyle = fade; h.fillRect(0, cut - 20, 512, 20);
-    h.globalCompositeOperation = 'source-over';
-    const poly = (pts, fill) => { o.fillStyle = fill; o.beginPath(); pts.forEach(([a, b], i) => (i ? o.lineTo(a, b) : o.moveTo(a, b))); o.closePath(); o.fill(); };
-    poly([[226, 138], [288, 138], [284, 158], [264, 178], [252, 178], [230, 158]], '#3a2830');
-    const top = y + (cut - 20) * sc;
-    poly([[256 - skin.w * sc, top], [256 + skin.w * sc, top], [290, 178], [222, 178]], skin.color);
-    o.drawImage(hc, x, y, 512 * sc, 512 * sc);
-    // 下巴投在脖子上的影子，越往领口里越暗
-    o.save(); o.globalCompositeOperation = 'source-atop';
-    const sh = o.createLinearGradient(0, top - 14, 0, 176);
-    sh.addColorStop(0, 'rgba(120,60,50,0)'); sh.addColorStop(1, 'rgba(90,40,40,0.34)');
-    o.fillStyle = sh; o.fillRect(222, top - 14, 70, 60); o.restore();
-    o.drawImage(body, 0, 0, W, H);
-    if (!revealImg && tell === 'seam' && IMG.seam) {
-      o.globalAlpha = 0.85; o.drawImage(IMG.seam, 256 + 105 * sc, y + 175 * sc, 120 * sc, 120 * sc); o.globalAlpha = 1;
-    }
-  } else {
-    o.drawImage(body, 0, 0, W, H);
-    const r = 50;
-    face(o, 256, NECK_Y - r * 1.05 + 6, r, f, { ink: '#1f1c19', skin: '#cfd4cd', lw: 3, reveal });
-    if (tell === 'seam' && IMG.seam) { o.globalAlpha = 0.85; o.drawImage(IMG.seam, 256 + r * 0.55, NECK_Y - r * 1.3, 56, 56); o.globalAlpha = 1; }
-  }
-  // 3) 精怪的破绽（未现原形时淡淡可见）
-  const tellAlpha = reveal ? 1 : 0.7;
-  if (tell === 'tail' && IMG.tail) { o.globalAlpha = tellAlpha; o.drawImage(IMG.tail, 250, 700, 190, 190); o.globalAlpha = 1; }
-  if (tell === 'hand' && IMG.hand) { o.globalAlpha = tellAlpha; o.drawImage(IMG.hand, 300, 250, 120, 120); o.globalAlpha = 1; }
-  if (reveal) {   // 现原形时罩一层赭红
-    o.save(); o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(150,40,40,0.14)'; o.fillRect(0, -HEADROOM, W, H); o.restore();
-  }
-
-  o.restore();
-
-  // 4) 画到正式画布上
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
-  ctx.drawImage(off, 0, 0);
-}
-let _scratch2 = null;
-function soulScratch2(w, h) {
-  if (!_scratch2) { _scratch2 = document.createElement('canvas'); _scratch2.width = w; _scratch2.height = h; }
-  return _scratch2;
-}
-let _scratch = null;
-function soulScratch(w, h) {
-  if (!_scratch) _scratch = document.createElement('canvas');
-  if (_scratch.width !== w || _scratch.height !== h) { _scratch.width = w; _scratch.height = h; }
-  return _scratch;
+/** 3D 立绘贴图（1024×2048）。opts: { job, reveal, tell } */
+export function drawSoulTexture(canvas, f, opts = {}) {
+  if (!person(f)) return drawProceduralSoul(canvas, f, { reveal: opts.reveal, tail: opts.tell === 'tail' });
+  const c = canvas.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+  c.imageSmoothingQuality = 'high';
+  const k = canvas.width / 1024;
+  c.setTransform(S * k, 0, 0, S * k, OX * k, OY * k);
+  drawPerson(c, f, opts);
+  c.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 /** 没有美术资源时的程序立绘 */

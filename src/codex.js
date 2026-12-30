@@ -1,6 +1,6 @@
 // 志怪典藏馆：古籍收藏、识破过的异客、见过的当事人、购置过的案具、打过交道的人物
 // 收录状态存在存档的 G.codex 里：{ books, kinds, souls, items, npcs }
-import { drawDocPortrait, drawSoulTexture } from './portrait.js';
+import { drawBust, drawDocPortrait } from './portrait.js';
 import { ARTIFACTS, BOOKS } from './data.js';
 
 export const newCodex = () => ({ books: {}, kinds: {}, souls: {}, items: {}, npcs: {} });
@@ -37,11 +37,7 @@ export const NPCS = {
 function headCanvas(face, { job, reveal, variant } = {}) {
   const c = document.createElement('canvas'); c.width = 168; c.height = 210;
   if (reveal) {
-    const big = document.createElement('canvas'); big.width = 512; big.height = 1024;
-    drawSoulTexture(big, face, { job, reveal, variant });
-    const x = c.getContext('2d');
-    x.fillStyle = '#3b3a55'; x.fillRect(0, 0, 168, 210);
-    x.drawImage(big, 116, 0, 280, 350, 0, 0, 168, 210);
+    drawBust(c, face, { job, reveal, variant }, '#3b3a55');
   } else drawDocPortrait(c, face);
   return c;
 }

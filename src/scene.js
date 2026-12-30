@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { drawSoulTexture } from './portrait.js';
 
 // 当事人站在案前，露出大半身（下半身被书案挡住）
-const SOUL_SCALE = 2.55, SOUL_Z = -1.7, SOUL_Y = -0.2;
+const SOUL_SCALE = 2.55, SOUL_Z = -1.7, SOUL_Y = -0.1;
 
 export class Hall {
   constructor(container) {
@@ -106,9 +106,10 @@ export class Hall {
 
   _buildSoul() {
     this.soulCanvas = document.createElement('canvas');
-    this.soulCanvas.width = 512; this.soulCanvas.height = 1024;
+    this.soulCanvas.width = 1024; this.soulCanvas.height = 2048;
     this.soulTex = new THREE.CanvasTexture(this.soulCanvas);
     this.soulTex.colorSpace = THREE.SRGBColorSpace;
+    this.soulTex.anisotropy = 8;
     const mat = new THREE.MeshBasicMaterial({ map: this.soulTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
     // 溶解着色：uDissolve 0→1 逐渐消散，uDir 1 自下而上、-1 自上而下、0 随机
     this.dissolve = {
@@ -141,9 +142,8 @@ export class Hall {
     }
     // 身后的影子：只有罗刹鸟投得出兽形
     this.shadowSoft = this._softTexture();
-    this.shadowBeast = new THREE.TextureLoader().load('./assets/souls/tells/shadow_beast.webp');
-    this.shadowBeast.colorSpace = THREE.SRGBColorSpace;
-    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: this.shadowSoft, color: '#000000', transparent: true, opacity: 0, depthWrite: false }));
+    this.shadowBeast = this._birdShadow();
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: this.shadowSoft, color: '#000000', transparent: true, opacity: 0, depthWrite: false }));
     this.scene.add(this.shadow);
     // 远处排队的来者剪影
     const shadeMat = new THREE.MeshBasicMaterial({ map: this.soulTex, color: '#1c2a30', transparent: true, opacity: 0.35, depthWrite: false });
@@ -154,6 +154,18 @@ export class Hall {
     }
   }
 
+  /** 罗刹鸟的影子：人站着，影子却是一只长喙大鸟 */
+  _birdShadow() {
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const x = c.getContext('2d'); x.filter = 'blur(1.6px)'; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.fill(new Path2D('M150 300 C170 250 235 232 292 246 C316 214 308 186 296 160 C284 128 300 96 336 92 C352 90 366 96 374 106 L446 132 C454 140 452 150 446 158 C438 144 410 136 372 136 C352 138 346 150 352 172 C364 214 362 262 334 300 C306 338 250 352 206 340 L120 372 L160 334 L84 344 L146 312 Z'));
+    x.fill(new Path2D('M262 262 C220 214 150 176 60 170 L104 194 L44 204 L100 220 L56 240 L118 246 L88 270 L150 264 L134 290 L210 300 Z'));      // 扬起的翅膀
+    x.lineWidth = 8; x.stroke(new Path2D('M326 96 C312 66 288 50 256 46 M334 92 C328 58 312 36 288 22 M344 92 C346 62 338 38 322 20'));   // 冠羽
+    x.lineWidth = 10; x.stroke(new Path2D('M246 336 L262 410 L240 480 M284 326 L304 402 L290 480'));
+    x.lineWidth = 7; x.stroke(new Path2D('M240 480 L208 490 M240 480 L262 494 M290 480 L262 488 M290 480 L322 492'));
+    return new THREE.CanvasTexture(c);
+  }
+
   setQueueSize() { this.queue.forEach((q) => { q.visible = false; }); }
 
   /** 画出来者。opts: { job, tell, variant, reveal: null | 'huapi' | 'jingguai' | 'luosha' } */
@@ -162,7 +174,7 @@ export class Hall {
     this.soulTex.needsUpdate = true;
     const beast = opts.tell === 'shadow';
     this.shadow.material.map = beast ? this.shadowBeast : this.shadowSoft;
-    this.shadow.material.color.set(beast ? '#ffffff' : '#000000');
+    this.shadow.material.color.set('#000000');
     this.shadow.userData.beast = beast;
     this.shadow.material.needsUpdate = true;
   }
@@ -319,8 +331,8 @@ export class Hall {
       this.soulGlow.position.set(this.soul.position.x, this.soul.position.y, this.soul.position.z + 0.6);
       if (!this.dissolve.uDissolve.value) this.soulGlow.intensity = this.soul.material.opacity * 1.5;
     } else this.soulGlow.intensity = 0;
-    this.shadow.position.set(this.soul.position.x + 1.15, 1.55, this.soul.position.z - 0.3);   // 投在身后窗上
-    this.shadow.material.opacity = this.soul.material.opacity * (this.shadow.userData.beast ? 0.8 : 0);
+    this.shadow.position.set(this.soul.position.x + 1.55, 0.3, this.soul.position.z - 0.3);   // 投在身后的板壁和地上
+    this.shadow.material.opacity = this.soul.material.opacity * (this.shadow.userData.beast ? 0.72 : 0);
     this.queue.forEach((q, i) => { q.position.y = 1.2 + Math.sin(t * 1.2 + i) * 0.05; });
     // 烛火
     this.candleLight.intensity = 2.6 + Math.sin(t * 13) * 0.25 + Math.sin(t * 7.3) * 0.2;

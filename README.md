@@ -38,13 +38,14 @@ npm run build      # 打包到 dist/，可直接上传 itch.io（选 HTML、在�
 | `src/story.js` | 剧情：五十日书信、剧情人物、夜间事件、终卷与结局 |
 | `src/codex.js` | 志怪典藏馆 |
 | `src/scene.js` | three.js 场景：案馆背景、当事人立绘、进出场 |
-| `src/portrait.js` | 卷宗画像与立绘的绘制（头像 + 身体拼装） |
+| `src/portrait.js` | 卷宗画像与立绘的绘制（整身图 + 痣、疤、胡须等辨认记号）|
+| `src/people.js` | 20 位来客整身图上眼、嘴、领口的坐标 |
 | `src/props.js` | 案上道具：香炉（香即倒计时）、笔砚、善恶簿 |
 | `src/audio.js` | WebAudio 合成的音效与古琴配乐 |
 | `src/style.css`、`src/theme.css` | 布局样式；案馆主题（后者覆盖前者） |
 | `tests/` | 可解性测试、自动通关测试 |
 | `tools/art/` | 场景、案具、道具、古籍插图的绘制脚本（SVG → webp）和字体子集 |
-| `tools/celshade.py` | 把 `art-source/souls_v1/` 的人物原画转成平涂描线风 |
+| `tools/import_art.py` | 把 `art-source/v2/` 的原图抠底、裁切、题字，装进 `public/assets/` |
 | `tools/concept.mjs` | 摆好场面，从游戏里截概念图 |
 | `tools/artifact_page.py` | 打包试玩链接用的页面 |
 | `blender/` | 早期道具建模脚本，现在不用 |
